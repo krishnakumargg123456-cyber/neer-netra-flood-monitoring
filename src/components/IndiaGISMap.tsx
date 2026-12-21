@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import * as maplibregl from 'maplibre-gl';
-import 'maplibre-gl/dist/maplibre-gl.css';
+import L from 'leaflet';
 import {
   Plus,
   Minus,
@@ -21,7 +20,7 @@ import {
   getZoomTier,
 } from '../data/geoDataService';
 import { FLOOD_RISK_PALETTE, getHistoricalRisk } from '../data/floodRiskOverlay';
-import type { RescueTeam, SafeShelter, SOSRequest } from '../types';
+import type { RescueTeam, RiverBasin, SafeShelter, SOSRequest } from '../types';
 
 export interface MapFlyTarget {
   lat: number;
@@ -41,6 +40,26 @@ export interface MapClickPayload {
   fromStation?: MonitoringStation;
 }
 
+export interface StateIndexEntry {
+  name: string;
+  stCode: string;
+  districtCount: number;
+  riskCategory: string;
+  lat: number;
+  lng: number;
+  bbox: [number, number, number, number];
+}
+
+export interface DistrictIndexEntry {
+  name: string;
+  state: string;
+  dtCode: string;
+  riskCategory: string;
+  lat: number;
+  lng: number;
+  bbox: [number, number, number, number];
+}
+
 interface IndiaGISMapProps {
   layerMode: GISLayerMode;
   showRivers: boolean;
@@ -50,16 +69,22 @@ interface IndiaGISMapProps {
   showStations: boolean;
   showEmergency?: boolean;
   showRescue?: boolean;
+  basins?: RiverBasin[];
   sosRequests?: SOSRequest[];
   rescueTeams?: RescueTeam[];
   shelters?: SafeShelter[];
   highlightedBasin?: ConfigurableBasinRegion | null;
   flyTarget: MapFlyTarget | null;
   selectedPoint: { lat: number; lng: number; label: string } | null;
+  selectedStateName?: string | null;
   selectedDistrictName?: string | null;
   selectedRiverName?: string | null;
   onRiversLoaded: (rivers: RiverGeoFeature[]) => void;
-  onBiharDistrictListLoaded?: (districts: { name: string; dtCode: string; lat: number; lng: number; bbox: [number, number, number, number] }[]) => void;
+  onStatesIndexLoaded?: (states: StateIndexEntry[]) => void;
+  onAllDistrictsIndexLoaded?: (districts: DistrictIndexEntry[]) => void;
+  onBiharDistrictListLoaded?: (
+    districts: { name: string; dtCode: string; lat: number; lng: number; bbox: [number, number, number, number] }[]
+  ) => void;
   onSelectLocation: (payload: MapClickPayload) => void;
   onSelectRiver: (river: { name: string; basin: string; source: string }) => void;
   onSelectSOS?: (sos: SOSRequest) => void;
@@ -111,53 +136,60 @@ function computeFeatureBoundsAndCenter(geom: GeoJSON.Geometry): {
   };
 }
 
-function getBaseTileUrls(mode: GISLayerMode): {
-  tiles: string[];
+interface BaseTileConfig {
+  url: string;
+  overlayUrl?: string;
   attribution: string;
-  overlayTiles?: string[];
-  maxzoom: number;
-} {
+  maxZoom: number;
+  isDarkBase: boolean;
+}
+
+function getBaseTileConfig(mode: GISLayerMode): BaseTileConfig {
   switch (mode) {
     case 'satellite':
+    case 'flood-risk':
+    case 'ai-prediction':
       return {
-        tiles: [
-          'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-        ],
-        overlayTiles: [
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        overlayUrl:
           'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
-        ],
         attribution: 'Imagery © Esri, Maxar, Earthstar Geographics · Boundaries © Esri',
-        maxzoom: 18,
+        maxZoom: 18,
+        isDarkBase: true,
       };
     case 'terrain':
       return {
-        tiles: ['https://tile.opentopomap.org/{z}/{x}/{y}.png'],
-        attribution: 'Map data: © OpenStreetMap contributors, SRTM | Style: © OpenTopoMap (CC-BY-SA)',
-        maxzoom: 17,
-      };
-    case 'flood-risk':
-    case 'rainfall':
-    case 'water-level':
-    case 'ai-prediction':
-    case 'emergency':
-    case 'rescue':
-      return {
-        tiles: ['https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png'],
-        attribution: '© OpenStreetMap contributors © CARTO',
-        maxzoom: 19,
+        url: 'https://tile.opentopomap.org/{z}/{x}/{y}.png',
+        attribution: '© OpenStreetMap contributors, SRTM | © OpenTopoMap (CC-BY-SA)',
+        maxZoom: 17,
+        isDarkBase: false,
       };
     case 'rivers':
       return {
-        tiles: ['https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png'],
-        attribution: '© OpenStreetMap contributors © CARTO',
-        maxzoom: 19,
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+        attribution: 'Tiles © Esri — Esri, USGS, NOAA',
+        maxZoom: 18,
+        isDarkBase: false,
+      };
+    case 'rainfall':
+    case 'water-level':
+    case 'emergency':
+    case 'rescue':
+      return {
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+        overlayUrl:
+          'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+        attribution: 'Tiles © Esri — Esri, DeLorme, NAVTEQ',
+        maxZoom: 16,
+        isDarkBase: false,
       };
     case 'standard':
     default:
       return {
-        tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+        url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
         attribution: '© OpenStreetMap contributors',
-        maxzoom: 19,
+        maxZoom: 19,
+        isDarkBase: false,
       };
   }
 }
@@ -171,15 +203,19 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
   showStations,
   showEmergency = false,
   showRescue = false,
+  basins = [],
   sosRequests = [],
   rescueTeams = [],
   shelters = [],
   highlightedBasin = null,
   flyTarget,
   selectedPoint,
+  selectedStateName,
   selectedDistrictName,
   selectedRiverName,
   onRiversLoaded,
+  onStatesIndexLoaded,
+  onAllDistrictsIndexLoaded,
   onBiharDistrictListLoaded,
   onSelectLocation,
   onSelectRiver,
@@ -193,19 +229,31 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapWrapperRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<maplibregl.Map | null>(null);
-  const markerRef = useRef<maplibregl.Marker | null>(null);
-  const allDistrictsRequestedRef = useRef(false);
+  const mapRef = useRef<L.Map | null>(null);
 
-  const [ready, setReady] = useState(false);
+  const baseTileRef = useRef<L.TileLayer | null>(null);
+  const refOverlayTileRef = useRef<L.TileLayer | null>(null);
+  const radarTileRef = useRef<L.TileLayer | null>(null);
+
+  const statesLayerRef = useRef<L.GeoJSON | null>(null);
+  const allDistrictsLayerRef = useRef<L.GeoJSON | null>(null);
+  const biharDistrictsLayerRef = useRef<L.GeoJSON | null>(null);
+  const riversLayerRef = useRef<L.GeoJSON | null>(null);
+  const basinBoxLayerRef = useRef<L.Rectangle | null>(null);
+  const basinsGroupRef = useRef<L.LayerGroup | null>(null);
+  const stationsGroupRef = useRef<L.LayerGroup | null>(null);
+  const emergencyGroupRef = useRef<L.LayerGroup | null>(null);
+  const rescueGroupRef = useRef<L.LayerGroup | null>(null);
+  const selectedMarkerRef = useRef<L.CircleMarker | null>(null);
+
+  const [geoDataVersion, setGeoDataVersion] = useState(0);
   const [loadingData, setLoadingData] = useState(true);
   const [dataError, setDataError] = useState<string | null>(null);
-  const [currentZoom, setCurrentZoom] = useState(4.3);
+  const [currentZoom, setCurrentZoom] = useState(4.6);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [geoLocating, setGeoLocating] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
 
-  // Store latest callbacks & dynamic records in refs so MapLibre listeners always invoke current handlers
   const callbacksRef = useRef({
     onSelectLocation,
     onSelectRiver,
@@ -214,9 +262,11 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
     onSelectRescueTeam,
     onZoomChange,
     onCenterChange,
-    sosRequests,
-    rescueTeams,
-    shelters,
+    onRiversLoaded,
+    onStatesIndexLoaded,
+    onAllDistrictsIndexLoaded,
+    onBiharDistrictListLoaded,
+    onRadarStatusChange,
   });
   callbacksRef.current = {
     onSelectLocation,
@@ -226,455 +276,91 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
     onSelectRescueTeam,
     onZoomChange,
     onCenterChange,
-    sosRequests,
-    rescueTeams,
-    shelters,
+    onRiversLoaded,
+    onStatesIndexLoaded,
+    onAllDistrictsIndexLoaded,
+    onBiharDistrictListLoaded,
+    onRadarStatusChange,
   };
 
-  // Initialize MapLibre GL JS once
+  // Initialize Leaflet Map once (Canvas renderer for buttery 60fps across 726 districts + 36 states + 43 rivers)
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
-    const base = getBaseTileUrls(layerMode);
-    const map = new maplibregl.Map({
-      container: containerRef.current,
-      style: {
-        version: 8,
-        glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
-        sources: {
-          'base-raster': {
-            type: 'raster',
-            tiles: base.tiles,
-            tileSize: 256,
-            maxzoom: base.maxzoom,
-            attribution: base.attribution,
-          },
-          'sat-overlay': {
-            type: 'raster',
-            tiles: [
-              'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
-            ],
-            tileSize: 256,
-            maxzoom: 18,
-          },
-          'india-states': {
-            type: 'geojson',
-            data: { type: 'FeatureCollection', features: [] },
-          },
-          'india-districts': {
-            type: 'geojson',
-            data: { type: 'FeatureCollection', features: [] },
-          },
-          'bihar-districts': {
-            type: 'geojson',
-            data: { type: 'FeatureCollection', features: [] },
-          },
-          'india-rivers': {
-            type: 'geojson',
-            data: { type: 'FeatureCollection', features: [] },
-          },
-          'highlighted-basin': {
-            type: 'geojson',
-            data: { type: 'FeatureCollection', features: [] },
-          },
-          'emergency-shelters': {
-            type: 'geojson',
-            data: { type: 'FeatureCollection', features: [] },
-          },
-          'emergency-sos': {
-            type: 'geojson',
-            data: { type: 'FeatureCollection', features: [] },
-          },
-          'rescue-teams': {
-            type: 'geojson',
-            data: { type: 'FeatureCollection', features: [] },
-          },
-          'monitoring-stations': {
-            type: 'geojson',
-            data: {
-              type: 'FeatureCollection',
-              features: VERIFIED_MONITORING_STATIONS.map((s) => ({
-                type: 'Feature',
-                properties: {
-                  id: s.id,
-                  name: s.name,
-                  river: s.river,
-                  basin: s.basin,
-                  district: s.district,
-                  state: s.state,
-                  stationType: s.stationType,
-                },
-                geometry: { type: 'Point', coordinates: [s.lng, s.lat] },
-              })),
-            },
-          },
-        },
-        layers: [
-          {
-            id: 'base-raster-layer',
-            type: 'raster',
-            source: 'base-raster',
-          },
-          {
-            id: 'sat-overlay-layer',
-            type: 'raster',
-            source: 'sat-overlay',
-            layout: { visibility: layerMode === 'satellite' ? 'visible' : 'none' },
-            paint: { 'raster-opacity': 0.8 },
-          },
-          // India States fill & outline
-          {
-            id: 'states-fill',
-            type: 'fill',
-            source: 'india-states',
-            paint: {
-              'fill-color': [
-                'match',
-                ['get', 'riskCategory'],
-                'High', FLOOD_RISK_PALETTE.High.fill,
-                'Elevated', FLOOD_RISK_PALETTE.Elevated.fill,
-                'Moderate', FLOOD_RISK_PALETTE.Moderate.fill,
-                'Low', FLOOD_RISK_PALETTE.Low.fill,
-                FLOOD_RISK_PALETTE.Insufficient.fill,
-              ],
-              'fill-opacity': 0.18,
-            },
-          },
-          {
-            id: 'states-line',
-            type: 'line',
-            source: 'india-states',
-            paint: {
-              'line-color': '#183D32',
-              'line-width': ['interpolate', ['linear'], ['zoom'], 4, 1.0, 7, 1.8],
-              'line-opacity': 0.72,
-            },
-          },
-          // All-India Districts (progressive at zoom >= 6.8 or toggle)
-          {
-            id: 'india-dist-fill',
-            type: 'fill',
-            source: 'india-districts',
-            minzoom: 6.2,
-            paint: {
-              'fill-color': 'rgba(24, 61, 50, 0.03)',
-              'fill-opacity': 0.5,
-            },
-          },
-          {
-            id: 'india-dist-line',
-            type: 'line',
-            source: 'india-districts',
-            minzoom: 6.2,
-            paint: {
-              'line-color': '#3E574B',
-              'line-width': ['interpolate', ['linear'], ['zoom'], 6.2, 0.5, 10, 1.2],
-              'line-dasharray': [2, 1.5],
-              'line-opacity': 0.65,
-            },
-          },
-          // Bihar 38 Districts Detailed Layer
-          {
-            id: 'bihar-fill',
-            type: 'fill',
-            source: 'bihar-districts',
-            paint: {
-              'fill-color': [
-                'match',
-                ['get', 'riskCategory'],
-                'High', FLOOD_RISK_PALETTE.High.fill,
-                'Elevated', FLOOD_RISK_PALETTE.Elevated.fill,
-                'Moderate', FLOOD_RISK_PALETTE.Moderate.fill,
-                'Low', FLOOD_RISK_PALETTE.Low.fill,
-                FLOOD_RISK_PALETTE.Insufficient.fill,
-              ],
-              'fill-opacity': 0.25,
-            },
-          },
-          {
-            id: 'bihar-line',
-            type: 'line',
-            source: 'bihar-districts',
-            paint: {
-              'line-color': '#183D32',
-              'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.8, 7, 1.4, 10, 2.0],
-              'line-opacity': 0.88,
-            },
-          },
-          {
-            id: 'bihar-highlight',
-            type: 'line',
-            source: 'bihar-districts',
-            filter: ['==', ['get', 'district'], ''],
-            paint: {
-              'line-color': '#0F2A22',
-              'line-width': 3.2,
-            },
-          },
-          // Real Natural Earth 1:10m India River Network
-          {
-            id: 'rivers-line',
-            type: 'line',
-            source: 'india-rivers',
-            layout: { 'line-cap': 'round', 'line-join': 'round' },
-            paint: {
-              'line-color': [
-                'case',
-                ['==', ['get', 'name'], ''],
-                '#0284C7',
-                '#0E7490',
-              ],
-              'line-width': [
-                'interpolate',
-                ['linear'],
-                ['zoom'],
-                4, ['case', ['<=', ['get', 'scalerank'], 4], 2.1, 1.2],
-                8, ['case', ['<=', ['get', 'scalerank'], 4], 3.4, 2.2],
-                12, 4.0,
-              ],
-              'line-opacity': 0.88,
-            },
-          },
-          // Wider invisible click target for rivers so users can easily click them
-          {
-            id: 'rivers-line-hit',
-            type: 'line',
-            source: 'india-rivers',
-            paint: {
-              'line-color': 'rgba(0,0,0,0)',
-              'line-width': 12,
-            },
-          },
-          // Labels for India States
-          {
-            id: 'states-label',
-            type: 'symbol',
-            source: 'india-states',
-            minzoom: 4.1,
-            maxzoom: 7.4,
-            layout: {
-              'text-field': ['get', 'st_nm'],
-              'text-size': ['interpolate', ['linear'], ['zoom'], 4.1, 9.5, 6.5, 11.5],
-              'text-allow-overlap': false,
-              'text-optional': true,
-            },
-            paint: {
-              'text-color': '#183D32',
-              'text-halo-color': '#FFFFFF',
-              'text-halo-width': 1.4,
-            },
-          },
-          // Labels for Bihar 38 Districts
-          {
-            id: 'bihar-label',
-            type: 'symbol',
-            source: 'bihar-districts',
-            minzoom: 6.6,
-            maxzoom: 11.6,
-            layout: {
-              'text-field': ['get', 'district'],
-              'text-size': ['interpolate', ['linear'], ['zoom'], 6.6, 9.5, 9.5, 12],
-              'text-allow-overlap': false,
-            },
-            paint: {
-              'text-color': '#112D24',
-              'text-halo-color': '#FAFAF7',
-              'text-halo-width': 1.6,
-            },
-          },
-          // River Name Labels
-          {
-            id: 'rivers-label',
-            type: 'symbol',
-            source: 'india-rivers',
-            minzoom: 5.0,
-            layout: {
-              'symbol-placement': 'line',
-              'text-field': ['get', 'name'],
-              'text-size': ['interpolate', ['linear'], ['zoom'], 5, 10, 9, 12],
-              'text-max-angle': 35,
-            },
-            paint: {
-              'text-color': '#0B4F6C',
-              'text-halo-color': '#FFFFFF',
-              'text-halo-width': 1.4,
-            },
-          },
-          // Monitoring Stations
-          {
-            id: 'stations-circle',
-            type: 'circle',
-            source: 'monitoring-stations',
-            paint: {
-              'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 4.5, 8, 6.5, 12, 8],
-              'circle-color': '#4B5563', // Grey = live CWC water level unavailable
-              'circle-stroke-color': '#FFFFFF',
-              'circle-stroke-width': 2,
-            },
-          },
-          // Configurable Monitoring Basin Bounding Box Highlight
-          {
-            id: 'highlighted-basin-fill',
-            type: 'fill',
-            source: 'highlighted-basin',
-            paint: {
-              'fill-color': '#0E7490',
-              'fill-opacity': 0.08,
-            },
-          },
-          {
-            id: 'highlighted-basin-line',
-            type: 'line',
-            source: 'highlighted-basin',
-            paint: {
-              'line-color': '#0E7490',
-              'line-width': 2.5,
-              'line-dasharray': [3, 2],
-              'line-opacity': 0.9,
-            },
-          },
-          // Safe Shelters (Emergency Locations overlay)
-          {
-            id: 'emergency-shelters-circle',
-            type: 'circle',
-            source: 'emergency-shelters',
-            layout: { visibility: 'none' },
-            paint: {
-              'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 5.5, 8, 7.5, 12, 9.5],
-              'circle-color': '#183D32',
-              'circle-stroke-color': '#FFFFFF',
-              'circle-stroke-width': 2,
-            },
-          },
-          {
-            id: 'emergency-shelters-label',
-            type: 'symbol',
-            source: 'emergency-shelters',
-            minzoom: 6.5,
-            layout: {
-              visibility: 'none',
-              'text-field': ['get', 'name'],
-              'text-size': 10,
-              'text-offset': [0, 1.35],
-              'text-anchor': 'top',
-              'text-allow-overlap': false,
-            },
-            paint: {
-              'text-color': '#183D32',
-              'text-halo-color': '#FFFFFF',
-              'text-halo-width': 1.4,
-            },
-          },
-          // Rescue Teams Overlay
-          {
-            id: 'rescue-teams-circle',
-            type: 'circle',
-            source: 'rescue-teams',
-            layout: { visibility: 'none' },
-            paint: {
-              'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 6, 8, 8, 12, 10],
-              'circle-color': '#0E7490',
-              'circle-stroke-color': '#FFFFFF',
-              'circle-stroke-width': 2.2,
-            },
-          },
-          {
-            id: 'rescue-teams-label',
-            type: 'symbol',
-            source: 'rescue-teams',
-            minzoom: 5.8,
-            layout: {
-              visibility: 'none',
-              'text-field': ['get', 'name'],
-              'text-size': 10,
-              'text-offset': [0, 1.4],
-              'text-anchor': 'top',
-              'text-allow-overlap': false,
-            },
-            paint: {
-              'text-color': '#0B4F6C',
-              'text-halo-color': '#FFFFFF',
-              'text-halo-width': 1.5,
-            },
-          },
-          // Emergency SOS Requests Overlay
-          {
-            id: 'emergency-sos-halo',
-            type: 'circle',
-            source: 'emergency-sos',
-            layout: { visibility: 'none' },
-            paint: {
-              'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 11, 8, 14, 12, 17],
-              'circle-color': '#C62828',
-              'circle-opacity': 0.24,
-            },
-          },
-          {
-            id: 'emergency-sos-circle',
-            type: 'circle',
-            source: 'emergency-sos',
-            layout: { visibility: 'none' },
-            paint: {
-              'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 6, 8, 8, 12, 10],
-              'circle-color': '#C62828',
-              'circle-stroke-color': '#FFFFFF',
-              'circle-stroke-width': 2.2,
-            },
-          },
-          {
-            id: 'stations-label',
-            type: 'symbol',
-            source: 'monitoring-stations',
-            minzoom: 6.8,
-            layout: {
-              'text-field': ['get', 'name'],
-              'text-size': 10.5,
-              'text-offset': [0, 1.3],
-              'text-anchor': 'top',
-              'text-allow-overlap': false,
-            },
-            paint: {
-              'text-color': '#1F2937',
-              'text-halo-color': '#FFFFFF',
-              'text-halo-width': 1.5,
-            },
-          },
-        ],
-      },
-      center: [82.5, 22.8], // Real geographic center of India
-      zoom: 4.3,
-      minZoom: 3.3,
+    const map = L.map(containerRef.current, {
+      center: [22.8, 82.5],
+      zoom: 5,
+      minZoom: 4,
       maxZoom: 18,
+      zoomControl: false,
       attributionControl: false,
+      preferCanvas: true,
     });
 
-    map.addControl(new maplibregl.ScaleControl({ maxWidth: 110, unit: 'metric' }), 'bottom-left');
-    map.addControl(
-      new maplibregl.AttributionControl({
-        compact: true,
-        customAttribution: 'Natural Earth 1:10m Rivers · India GeoJSON (Data{Meet}/udit-001) · Open-Meteo',
-      }),
-      'bottom-right'
-    );
+    L.control.scale({ position: 'bottomleft', imperial: false, maxWidth: 110 }).addTo(map);
+    L.control
+      .attribution({ position: 'bottomright', prefix: false })
+      .addAttribution(
+        'Imagery © Esri · Natural Earth 1:10m Rivers · India GeoJSON (Data{Meet}/udit-001) · Open-Meteo'
+      )
+      .addTo(map);
 
-    const popup = new maplibregl.Popup({
-      closeButton: false,
-      closeOnClick: false,
-      offset: 10,
-      className: 'neernetra-gis-popup',
+    // Create dedicated panes so vector stacking order is always exact
+    const statesPane = map.createPane('statesPane');
+    statesPane.style.zIndex = '410';
+    const districtsPane = map.createPane('districtsPane');
+    districtsPane.style.zIndex = '420';
+    const biharPane = map.createPane('biharPane');
+    biharPane.style.zIndex = '430';
+    const riversPane = map.createPane('riversPane');
+    riversPane.style.zIndex = '440';
+    const markersPane = map.createPane('markersPane');
+    markersPane.style.zIndex = '460';
+
+    // Initialize empty layer groups
+    basinsGroupRef.current = L.layerGroup().addTo(map);
+    stationsGroupRef.current = L.layerGroup().addTo(map);
+    emergencyGroupRef.current = L.layerGroup().addTo(map);
+    rescueGroupRef.current = L.layerGroup().addTo(map);
+
+    // Fallback click anywhere on map (when not clicking a vector feature)
+    map.on('click', (e: L.LeafletMouseEvent) => {
+      callbacksRef.current.onSelectLocation({
+        lat: e.latlng.lat,
+        lng: e.latlng.lng,
+      });
     });
 
-    map.on('load', async () => {
-      setReady(true);
+    const syncZoomAndCenter = () => {
+      const z = map.getZoom();
+      setCurrentZoom(z);
+      callbacksRef.current.onZoomChange(z);
+      const c = map.getCenter();
+      callbacksRef.current.onCenterChange?.({ lat: c.lat, lng: c.lng });
+    };
+    map.on('zoomend', syncZoomAndCenter);
+    map.on('moveend', syncZoomAndCenter);
+
+    mapRef.current = map;
+
+    // Fetch all 4 real GeoJSON datasets immediately in parallel
+    let cancelled = false;
+    (async () => {
       try {
         setLoadingData(true);
         setDataError(null);
 
-        const [statesData, biharData, riversData] = await Promise.all([
+        const [statesRaw, allDistRaw, biharRaw, riversRaw] = await Promise.all([
           statesGeoCache
             ? Promise.resolve(statesGeoCache)
             : fetch('/data/india-states-only.geojson').then((r) => {
                 if (!r.ok) throw new Error('Failed to load India state boundaries');
+                return r.json();
+              }),
+          indiaDistrictsCache
+            ? Promise.resolve(indiaDistrictsCache)
+            : fetch('/data/india-districts.geojson').then((r) => {
+                if (!r.ok) throw new Error('Failed to load India 726-district boundaries');
                 return r.json();
               }),
           biharGeoCache
@@ -691,16 +377,40 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
               }),
         ]);
 
-        // Enrich strictly with separate historical risk profile module (does not alter geometry)
+        if (cancelled) return;
+
+        if (!indiaDistrictsCache) {
+          indiaDistrictsCache = {
+            type: 'FeatureCollection',
+            features: allDistRaw.features.map((f: GeoJSON.Feature) => {
+              const props = (f.properties || {}) as Record<string, unknown>;
+              const stName = String(props.st_nm || '');
+              const dist = String(props.district || '');
+              const risk = getHistoricalRisk(stName, dist);
+              return { ...f, properties: { ...props, riskCategory: risk.category } };
+            }),
+          };
+        }
+
+        const distCountByState: Record<string, number> = {};
+        for (const f of indiaDistrictsCache.features) {
+          const st = String((f.properties as Record<string, unknown>)?.st_nm || '');
+          distCountByState[st] = (distCountByState[st] || 0) + 1;
+        }
+
         if (!statesGeoCache) {
           statesGeoCache = {
             type: 'FeatureCollection',
-            features: statesData.features.map((f: GeoJSON.Feature) => {
+            features: statesRaw.features.map((f: GeoJSON.Feature) => {
               const stName = String((f.properties as Record<string, unknown>)?.st_nm || '');
               const risk = getHistoricalRisk(stName);
               return {
                 ...f,
-                properties: { ...(f.properties || {}), riskCategory: risk.category },
+                properties: {
+                  ...(f.properties || {}),
+                  riskCategory: risk.category,
+                  districtCount: distCountByState[stName] || 0,
+                },
               };
             }),
           };
@@ -709,33 +419,62 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
         if (!biharGeoCache) {
           biharGeoCache = {
             type: 'FeatureCollection',
-            features: biharData.features.map((f: GeoJSON.Feature) => {
+            features: biharRaw.features.map((f: GeoJSON.Feature) => {
               const dist = String((f.properties as Record<string, unknown>)?.district || '');
               const risk = getHistoricalRisk('Bihar', dist);
-              return {
-                ...f,
-                properties: { ...(f.properties || {}), riskCategory: risk.category },
-              };
+              return { ...f, properties: { ...(f.properties || {}), riskCategory: risk.category } };
             }),
           };
         }
 
         if (!riversGeoCache) {
-          riversGeoCache = riversData;
+          riversGeoCache = riversRaw;
         }
 
-        const statesSrc = map.getSource('india-states') as maplibregl.GeoJSONSource | undefined;
-        const biharSrc = map.getSource('bihar-districts') as maplibregl.GeoJSONSource | undefined;
-        const riversSrc = map.getSource('india-rivers') as maplibregl.GeoJSONSource | undefined;
-
-        if (statesGeoCache) statesSrc?.setData(statesGeoCache);
-        if (biharGeoCache) biharSrc?.setData(biharGeoCache);
         if (riversGeoCache) {
-          riversSrc?.setData(riversGeoCache);
-          onRiversLoaded(riversGeoCache.features as unknown as RiverGeoFeature[]);
+          callbacksRef.current.onRiversLoaded(riversGeoCache.features as unknown as RiverGeoFeature[]);
         }
 
-        if (onBiharDistrictListLoaded && biharGeoCache) {
+        if (callbacksRef.current.onStatesIndexLoaded && statesGeoCache) {
+          const statesIdx: StateIndexEntry[] = statesGeoCache.features
+            .map((f) => {
+              const props = (f.properties || {}) as Record<string, unknown>;
+              const { lat, lng, bbox } = computeFeatureBoundsAndCenter(f.geometry);
+              const name = String(props.st_nm || 'Unknown');
+              return {
+                name,
+                stCode: String(props.st_code || ''),
+                districtCount: distCountByState[name] || 0,
+                riskCategory: String(props.riskCategory || 'Insufficient'),
+                lat,
+                lng,
+                bbox,
+              };
+            })
+            .sort((a, b) => a.name.localeCompare(b.name));
+          callbacksRef.current.onStatesIndexLoaded(statesIdx);
+        }
+
+        if (callbacksRef.current.onAllDistrictsIndexLoaded && indiaDistrictsCache) {
+          const allDistIdx: DistrictIndexEntry[] = indiaDistrictsCache.features
+            .map((f) => {
+              const props = (f.properties || {}) as Record<string, unknown>;
+              const { lat, lng, bbox } = computeFeatureBoundsAndCenter(f.geometry);
+              return {
+                name: String(props.district || 'Unknown'),
+                state: String(props.st_nm || 'Unknown'),
+                dtCode: String(props.dt_code || ''),
+                riskCategory: String(props.riskCategory || 'Insufficient'),
+                lat,
+                lng,
+                bbox,
+              };
+            })
+            .sort((a, b) => a.state.localeCompare(b.state) || a.name.localeCompare(b.name));
+          callbacksRef.current.onAllDistrictsIndexLoaded(allDistIdx);
+        }
+
+        if (callbacksRef.current.onBiharDistrictListLoaded && biharGeoCache) {
           const list = biharGeoCache.features
             .map((f) => {
               const props = (f.properties || {}) as Record<string, string>;
@@ -749,558 +488,511 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
               };
             })
             .sort((a, b) => a.name.localeCompare(b.name));
-          onBiharDistrictListLoaded(list);
+          callbacksRef.current.onBiharDistrictListLoaded(list);
         }
+
+        setGeoDataVersion((v) => v + 1);
       } catch (err) {
-        setDataError(err instanceof Error ? err.message : 'Unable to load GIS boundary datasets');
+        if (!cancelled) {
+          setDataError(err instanceof Error ? err.message : 'Unable to load GIS boundary datasets');
+        }
       } finally {
-        setLoadingData(false);
+        if (!cancelled) setLoadingData(false);
       }
-    });
-
-    // Progressive loading of all 726 India districts when zooming in past 6.0
-    const maybeLoadAllDistricts = async (z: number) => {
-      if (z < 6.0 || allDistrictsRequestedRef.current) return;
-      allDistrictsRequestedRef.current = true;
-      try {
-        if (!indiaDistrictsCache) {
-          const res = await fetch('/data/india-districts.geojson');
-          if (!res.ok) return;
-          indiaDistrictsCache = await res.json();
-        }
-        const src = map.getSource('india-districts') as maplibregl.GeoJSONSource | undefined;
-        if (indiaDistrictsCache) src?.setData(indiaDistrictsCache);
-      } catch {
-        allDistrictsRequestedRef.current = false;
-      }
-    };
-
-    map.on('zoomend', () => {
-      const z = map.getZoom();
-      setCurrentZoom(z);
-      callbacksRef.current.onZoomChange(z);
-      maybeLoadAllDistricts(z);
-    });
-
-    map.on('moveend', () => {
-      const c = map.getCenter();
-      callbacksRef.current.onCenterChange?.({ lat: c.lat, lng: c.lng });
-    });
-
-    // Hover tooltips
-    const setPointer = () => {
-      map.getCanvas().style.cursor = 'pointer';
-    };
-    const clearPointer = () => {
-      map.getCanvas().style.cursor = '';
-      popup.remove();
-    };
-
-    map.on('mousemove', 'stations-circle', (e: maplibregl.MapLayerMouseEvent) => {
-      const feat = e.features?.[0];
-      if (!feat) return;
-      setPointer();
-      const props = feat.properties as Record<string, string>;
-      popup
-        .setLngLat(e.lngLat)
-        .setHTML(
-          `<div style="font-family:Inter,sans-serif;font-size:12px;line-height:1.35;color:#183D32;">
-            <strong>${props.name}</strong><br/>
-            <span>${props.river} River · ${props.district}, ${props.state}</span><br/>
-            <span style="color:#6B7280;font-size:10.5px;">Live water level: Unavailable</span>
-          </div>`
-        )
-        .addTo(map);
-    });
-    map.on('mouseleave', 'stations-circle', clearPointer);
-
-    map.on('mousemove', 'rivers-line-hit', (e: maplibregl.MapLayerMouseEvent) => {
-      const feat = e.features?.[0];
-      if (!feat) return;
-      setPointer();
-      const props = feat.properties as Record<string, string>;
-      popup
-        .setLngLat(e.lngLat)
-        .setHTML(
-          `<div style="font-family:Inter,sans-serif;font-size:12px;color:#0B4F6C;">
-            <strong>${props.name} River</strong><br/>
-            <span style="color:#4B5563;font-size:10.5px;">${props.basin} · Click for details</span>
-          </div>`
-        )
-        .addTo(map);
-    });
-    map.on('mouseleave', 'rivers-line-hit', clearPointer);
-
-    map.on('mousemove', 'bihar-fill', (e: maplibregl.MapLayerMouseEvent) => {
-      const feat = e.features?.[0];
-      if (!feat) return;
-      const props = feat.properties as Record<string, string>;
-      if (map.getZoom() >= 6.4) {
-        popup
-          .setLngLat(e.lngLat)
-          .setHTML(
-            `<div style="font-family:Inter,sans-serif;font-size:12px;color:#183D32;">
-              <strong>${props.district}, Bihar</strong><br/>
-              <span style="font-size:10.5px;color:#525B54;">Historical Ref: ${props.riskCategory} Risk</span>
-            </div>`
-          )
-          .addTo(map);
-      }
-    });
-    map.on('mouseleave', 'bihar-fill', () => popup.remove());
-
-    map.on('mousemove', 'emergency-sos-circle', (e: maplibregl.MapLayerMouseEvent) => {
-      const feat = e.features?.[0];
-      if (!feat) return;
-      setPointer();
-      const props = feat.properties as Record<string, string>;
-      popup
-        .setLngLat(e.lngLat)
-        .setHTML(
-          `<div style="font-family:Inter,sans-serif;font-size:12px;color:#991B1B;">
-            <strong>SOS: ${props.category}</strong><br/>
-            <span style="color:#374151;font-size:10.5px;">${props.locationLabel} · ${props.priority} Priority (DEMO)</span><br/>
-            <span style="color:#6B7280;font-size:10px;">Click for details</span>
-          </div>`
-        )
-        .addTo(map);
-    });
-    map.on('mouseleave', 'emergency-sos-circle', clearPointer);
-
-    map.on('mousemove', 'rescue-teams-circle', (e: maplibregl.MapLayerMouseEvent) => {
-      const feat = e.features?.[0];
-      if (!feat) return;
-      setPointer();
-      const props = feat.properties as Record<string, string>;
-      popup
-        .setLngLat(e.lngLat)
-        .setHTML(
-          `<div style="font-family:Inter,sans-serif;font-size:12px;color:#0B4F6C;">
-            <strong>${props.name}</strong><br/>
-            <span style="color:#374151;font-size:10.5px;">${props.unit} · ${props.status} (DEMO)</span>
-          </div>`
-        )
-        .addTo(map);
-    });
-    map.on('mouseleave', 'rescue-teams-circle', clearPointer);
-
-    map.on('mousemove', 'emergency-shelters-circle', (e: maplibregl.MapLayerMouseEvent) => {
-      const feat = e.features?.[0];
-      if (!feat) return;
-      setPointer();
-      const props = feat.properties as Record<string, string>;
-      popup
-        .setLngLat(e.lngLat)
-        .setHTML(
-          `<div style="font-family:Inter,sans-serif;font-size:12px;color:#183D32;">
-            <strong>Shelter: ${props.name}</strong><br/>
-            <span style="color:#374151;font-size:10.5px;">${props.district} · Cap ${props.occupied}/${props.capacity}</span>
-          </div>`
-        )
-        .addTo(map);
-    });
-    map.on('mouseleave', 'emergency-shelters-circle', clearPointer);
-
-    // Master Click Handler — prioritized cleanly from SOS -> rescue -> shelter -> station -> river -> district -> state -> reverse geocode
-    map.on('click', (e: maplibregl.MapMouseEvent) => {
-      const sosHits = map.queryRenderedFeatures(e.point, { layers: ['emergency-sos-circle'] });
-      if (sosHits.length > 0) {
-        const id = String((sosHits[0].properties as Record<string, unknown>)?.id || '');
-        const found = callbacksRef.current.sosRequests.find((s) => s.id === id);
-        if (found) {
-          callbacksRef.current.onSelectSOS?.(found);
-          return;
-        }
-      }
-
-      const teamHits = map.queryRenderedFeatures(e.point, { layers: ['rescue-teams-circle'] });
-      if (teamHits.length > 0) {
-        const id = String((teamHits[0].properties as Record<string, unknown>)?.id || '');
-        const found = callbacksRef.current.rescueTeams.find((t) => t.id === id);
-        if (found) {
-          callbacksRef.current.onSelectRescueTeam?.(found);
-          return;
-        }
-      }
-
-      const shelterHits = map.queryRenderedFeatures(e.point, { layers: ['emergency-shelters-circle'] });
-      if (shelterHits.length > 0) {
-        const id = String((shelterHits[0].properties as Record<string, unknown>)?.id || '');
-        const found = callbacksRef.current.shelters.find((sh) => sh.id === id);
-        if (found) {
-          callbacksRef.current.onSelectShelter?.(found);
-          return;
-        }
-      }
-
-      const stationHits = map.queryRenderedFeatures(e.point, { layers: ['stations-circle'] });
-      if (stationHits.length > 0) {
-        const id = String((stationHits[0].properties as Record<string, unknown>)?.id || '');
-        const station = VERIFIED_MONITORING_STATIONS.find((s) => s.id === id);
-        if (station) {
-          callbacksRef.current.onSelectLocation({
-            lat: station.lat,
-            lng: station.lng,
-            hintName: station.name,
-            hintState: station.state,
-            hintDistrict: station.district,
-            fromStation: station,
-          });
-          return;
-        }
-      }
-
-      const riverHits = map.queryRenderedFeatures(e.point, { layers: ['rivers-line-hit'] });
-      if (riverHits.length > 0 && map.getZoom() < 11) {
-        const rp = (riverHits[0].properties || {}) as Record<string, string>;
-        callbacksRef.current.onSelectRiver({
-          name: rp.name || 'Unnamed River',
-          basin: rp.basin || 'Indian River Basin',
-          source: rp.source || 'Natural Earth 1:10m Physical Vectors',
-        });
-        return;
-      }
-
-      let hintState: string | undefined;
-      let hintDistrict: string | undefined;
-      let fromGeoJsonBoundary = false;
-
-      const biharHits = map.queryRenderedFeatures(e.point, { layers: ['bihar-fill'] });
-      if (biharHits.length > 0) {
-        const bp = (biharHits[0].properties || {}) as Record<string, string>;
-        hintState = 'Bihar';
-        hintDistrict = bp.district;
-        fromGeoJsonBoundary = true;
-      } else {
-        const distHits = map.queryRenderedFeatures(e.point, { layers: ['india-dist-fill'] });
-        if (distHits.length > 0) {
-          const dp = (distHits[0].properties || {}) as Record<string, string>;
-          hintState = dp.st_nm;
-          hintDistrict = dp.district;
-          fromGeoJsonBoundary = true;
-        } else {
-          const stateHits = map.queryRenderedFeatures(e.point, { layers: ['states-fill'] });
-          if (stateHits.length > 0) {
-            hintState = String((stateHits[0].properties as Record<string, unknown>)?.st_nm || '');
-          }
-        }
-      }
-
-      callbacksRef.current.onSelectLocation({
-        lat: e.lngLat.lat,
-        lng: e.lngLat.lng,
-        hintState,
-        hintDistrict,
-        fromGeoJsonBoundary,
-      });
-    });
-
-    map.on('error', () => {
-      // Tile-level transient errors shouldn't crash the whole map UI
-    });
-
-    mapRef.current = map;
+    })();
 
     const handleFsChange = () => {
       setIsFullscreen(Boolean(document.fullscreenElement));
-      setTimeout(() => map.resize(), 120);
+      setTimeout(() => map.invalidateSize(), 120);
     };
     document.addEventListener('fullscreenchange', handleFsChange);
 
+    setTimeout(() => {
+      if (!cancelled) {
+        map.invalidateSize();
+        syncZoomAndCenter();
+      }
+    }, 100);
+
     return () => {
+      cancelled = true;
       document.removeEventListener('fullscreenchange', handleFsChange);
-      markerRef.current?.remove();
-      markerRef.current = null;
       map.remove();
       mapRef.current = null;
+      baseTileRef.current = null;
+      refOverlayTileRef.current = null;
+      radarTileRef.current = null;
+      statesLayerRef.current = null;
+      allDistrictsLayerRef.current = null;
+      biharDistrictsLayerRef.current = null;
+      riversLayerRef.current = null;
+      basinBoxLayerRef.current = null;
+      selectedMarkerRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Update base raster tiles & layer emphasis when layerMode changes
+  // Swap Base Tile Layer & Optional Reference/RainViewer Radar Overlay
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !ready) return;
+    if (!map) return;
 
-    const base = getBaseTileUrls(layerMode);
-    const baseSrc = map.getSource('base-raster') as maplibregl.RasterTileSource | undefined;
-    if (baseSrc && 'setTiles' in baseSrc && typeof baseSrc.setTiles === 'function') {
-      baseSrc.setTiles(base.tiles);
+    const cfg = getBaseTileConfig(layerMode);
+    if (baseTileRef.current) map.removeLayer(baseTileRef.current);
+    if (refOverlayTileRef.current) {
+      map.removeLayer(refOverlayTileRef.current);
+      refOverlayTileRef.current = null;
     }
 
-    map.setLayoutProperty(
-      'sat-overlay-layer',
-      'visibility',
-      layerMode === 'satellite' ? 'visible' : 'none'
-    );
+    baseTileRef.current = L.tileLayer(cfg.url, {
+      maxZoom: cfg.maxZoom,
+      attribution: cfg.attribution,
+    }).addTo(map);
+    baseTileRef.current.bringToBack();
 
-    // Adjust label colors on dark satellite imagery
-    const isSat = layerMode === 'satellite';
-    map.setPaintProperty('states-label', 'text-color', isSat ? '#FFFFFF' : '#183D32');
-    map.setPaintProperty('states-label', 'text-halo-color', isSat ? '#0B1612' : '#FFFFFF');
-    map.setPaintProperty('bihar-label', 'text-color', isSat ? '#FFFFFF' : '#112D24');
-    map.setPaintProperty('bihar-label', 'text-halo-color', isSat ? '#0B1612' : '#FAFAF7');
-    map.setPaintProperty('states-line', 'line-color', isSat ? '#E8F0E7' : '#183D32');
-    map.setPaintProperty('bihar-line', 'line-color', isSat ? '#FDE68A' : '#183D32');
+    if (cfg.overlayUrl) {
+      refOverlayTileRef.current = L.tileLayer(cfg.overlayUrl, {
+        maxZoom: cfg.maxZoom,
+        opacity: cfg.isDarkBase ? 0.72 : 0.85,
+      }).addTo(map);
+    }
 
-    // Manage live RainViewer precipitation radar overlay
-    const radarLayerId = 'rainviewer-radar-layer';
-    const radarSourceId = 'rainviewer-radar-source';
+    // RainViewer Live Precipitation Radar when layerMode === 'rainfall'
+    if (radarTileRef.current) {
+      map.removeLayer(radarTileRef.current);
+      radarTileRef.current = null;
+    }
+
     if (layerMode === 'rainfall') {
       let cancelled = false;
-      onRadarStatusChange?.('Loading live RainViewer radar...');
+      callbacksRef.current.onRadarStatusChange?.('Loading live RainViewer radar...');
       fetchRainViewerTileUrl().then((info) => {
         if (cancelled || !mapRef.current) return;
-        const m = mapRef.current;
         if (!info) {
-          onRadarStatusChange?.('Live radar feed unavailable — click any point for Open-Meteo rainfall');
+          callbacksRef.current.onRadarStatusChange?.(
+            'Live radar feed unavailable — click any point for Open-Meteo rainfall'
+          );
           return;
         }
-        onRadarStatusChange?.(`Live Radar: ${info.timeLabel} (RainViewer)`);
-        if (m.getLayer(radarLayerId)) m.removeLayer(radarLayerId);
-        if (m.getSource(radarSourceId)) m.removeSource(radarSourceId);
-        m.addSource(radarSourceId, {
-          type: 'raster',
-          tiles: [info.tileUrl],
-          tileSize: 256,
-          maxzoom: 12,
-        });
-        m.addLayer(
-          {
-            id: radarLayerId,
-            type: 'raster',
-            source: radarSourceId,
-            paint: { 'raster-opacity': 0.58 },
-          },
-          'rivers-line'
-        );
+        callbacksRef.current.onRadarStatusChange?.(`Live Radar: ${info.timeLabel} (RainViewer)`);
+        radarTileRef.current = L.tileLayer(info.tileUrl, {
+          maxZoom: 12,
+          opacity: 0.62,
+        }).addTo(mapRef.current);
       });
       return () => {
         cancelled = true;
       };
     } else {
-      onRadarStatusChange?.(null);
-      if (map.getLayer(radarLayerId)) map.removeLayer(radarLayerId);
-      if (map.getSource(radarSourceId)) map.removeSource(radarSourceId);
+      callbacksRef.current.onRadarStatusChange?.(null);
     }
-  }, [layerMode, ready, onRadarStatusChange]);
+  }, [layerMode]);
 
-  // Update vector overlay visibilities cleanly
+  // Render & Update All 36 States, All 726 Districts, Bihar 38 Districts, and 43 Rivers
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !ready) return;
+    if (!map || !statesGeoCache) return;
 
-    const riverVis = showRivers || layerMode === 'rivers' ? 'visible' : 'none';
-    map.setLayoutProperty('rivers-line', 'visibility', riverVis);
-    map.setLayoutProperty('rivers-line-hit', 'visibility', riverVis);
-    map.setLayoutProperty('rivers-label', 'visibility', riverVis);
-    map.setPaintProperty(
-      'rivers-line',
-      'line-opacity',
-      layerMode === 'rivers' ? 0.96 : 0.78
-    );
-
+    const cfg = getBaseTileConfig(layerMode);
+    const isSat = cfg.isDarkBase;
     const riskActive =
       showRiskOverlay || layerMode === 'flood-risk' || layerMode === 'ai-prediction';
-    map.setPaintProperty(
-      'states-fill',
-      'fill-opacity',
-      riskActive
-        ? layerMode === 'ai-prediction'
-          ? 0.42
-          : layerMode === 'flood-risk'
-          ? 0.34
-          : 0.16
-        : 0.0
-    );
-    map.setPaintProperty(
-      'bihar-fill',
-      'fill-opacity',
-      showBiharDistricts
-        ? riskActive
-          ? layerMode === 'ai-prediction'
-            ? 0.52
-            : layerMode === 'flood-risk'
-            ? 0.44
-            : 0.24
-          : 0.03
-        : 0
-    );
+    const stateOpacityMult =
+      !riskActive
+        ? 0.03
+        : layerMode === 'ai-prediction'
+        ? 1.15
+        : layerMode === 'flood-risk'
+        ? 1.05
+        : 0.92;
 
-    const biharVis = showBiharDistricts ? 'visible' : 'none';
-    map.setLayoutProperty('bihar-fill', 'visibility', biharVis);
-    map.setLayoutProperty('bihar-line', 'visibility', biharVis);
-    map.setLayoutProperty('bihar-label', 'visibility', biharVis);
-    map.setLayoutProperty('bihar-highlight', 'visibility', biharVis);
+    // 1. All 36 States & Union Territories (same style as Home Page map!)
+    if (statesLayerRef.current) map.removeLayer(statesLayerRef.current);
+    statesLayerRef.current = L.geoJSON(statesGeoCache, {
+      pane: 'statesPane',
+      style: (feature) => {
+        const props = (feature?.properties || {}) as Record<string, unknown>;
+        const stName = String(props.st_nm || '');
+        const riskCat = String(props.riskCategory || 'Insufficient') as keyof typeof FLOOD_RISK_PALETTE;
+        const palette = FLOOD_RISK_PALETTE[riskCat] || FLOOD_RISK_PALETTE.Insufficient;
+        const isSelected = Boolean(selectedStateName && stName.toLowerCase() === selectedStateName.toLowerCase());
+        const baseFillOpacity =
+          riskCat === 'High' ? 0.44 : riskCat === 'Elevated' ? 0.34 : riskCat === 'Moderate' ? 0.28 : 0.18;
 
-    const distVis = showAllDistricts ? 'visible' : 'none';
-    map.setLayoutProperty('india-dist-fill', 'visibility', distVis);
-    map.setLayoutProperty('india-dist-line', 'visibility', distVis);
-    if (showAllDistricts && !allDistrictsRequestedRef.current) {
-      allDistrictsRequestedRef.current = true;
-      fetch('/data/india-districts.geojson')
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => {
-          if (d) {
-            indiaDistrictsCache = d;
-            const src = map.getSource('india-districts') as maplibregl.GeoJSONSource | undefined;
-            src?.setData(d);
-          }
-        })
-        .catch(() => {
-          allDistrictsRequestedRef.current = false;
+        return {
+          color: isSelected ? '#FDE68A' : isSat ? '#E8F0E7' : '#183D32',
+          weight: isSelected ? 2.8 : 0.9,
+          opacity: isSelected ? 1 : 0.85,
+          fillColor: palette.fill,
+          fillOpacity: riskActive ? Math.min(0.65, baseFillOpacity * stateOpacityMult) : 0.02,
+        };
+      },
+      onEachFeature: (feature, layer) => {
+        const props = (feature.properties || {}) as Record<string, unknown>;
+        const stName = String(props.st_nm || '');
+        const riskCat = String(props.riskCategory || 'Insufficient');
+        const distCount = Number(props.districtCount || 0);
+        layer.bindTooltip(
+          `<strong>${stName}</strong><br/><span style="font-size:10.5px;">${distCount} Districts · ${riskCat} Flood Risk (Ref)</span>`,
+          { sticky: true }
+        );
+        layer.on({
+          mouseover: () => {
+            (layer as L.Path).setStyle({ weight: 2.2, color: isSat ? '#FFFFFF' : '#0F2A22' });
+          },
+          mouseout: () => {
+            statesLayerRef.current?.resetStyle(layer);
+          },
+          click: (e: L.LeafletMouseEvent) => {
+            L.DomEvent.stopPropagation(e);
+            callbacksRef.current.onSelectLocation({
+              lat: e.latlng.lat,
+              lng: e.latlng.lng,
+              hintState: stName,
+              fromGeoJsonBoundary: true,
+            });
+          },
         });
+      },
+    }).addTo(map);
+
+    // 2. All 726 India Districts
+    if (allDistrictsLayerRef.current) {
+      map.removeLayer(allDistrictsLayerRef.current);
+      allDistrictsLayerRef.current = null;
+    }
+    if (showAllDistricts && indiaDistrictsCache) {
+      allDistrictsLayerRef.current = L.geoJSON(indiaDistrictsCache, {
+        pane: 'districtsPane',
+        style: (feature) => {
+          const props = (feature?.properties || {}) as Record<string, unknown>;
+          const dName = String(props.district || '');
+          const stName = String(props.st_nm || '');
+          const riskCat = String(props.riskCategory || 'Insufficient') as keyof typeof FLOOD_RISK_PALETTE;
+          const palette = FLOOD_RISK_PALETTE[riskCat] || FLOOD_RISK_PALETTE.Insufficient;
+          const isSelected = Boolean(
+            selectedDistrictName &&
+              dName.toLowerCase() === selectedDistrictName.toLowerCase() &&
+              (!selectedStateName || stName.toLowerCase() === selectedStateName.toLowerCase())
+          );
+
+          return {
+            color: isSelected ? '#FDE68A' : isSat ? 'rgba(255,255,255,0.42)' : 'rgba(24,61,50,0.45)',
+            weight: isSelected ? 2.6 : 0.45,
+            opacity: isSelected ? 1 : currentZoom >= 6 ? 0.78 : 0.45,
+            fillColor: palette.fill,
+            fillOpacity: isSelected ? 0.35 : currentZoom >= 6 && riskActive ? 0.14 : 0.01,
+          };
+        },
+        onEachFeature: (feature, layer) => {
+          const props = (feature.properties || {}) as Record<string, unknown>;
+          const dName = String(props.district || '');
+          const stName = String(props.st_nm || '');
+          const riskCat = String(props.riskCategory || 'Insufficient');
+          layer.bindTooltip(
+            `<strong>${dName}</strong> <span style="opacity:0.8;">(${stName})</span><br/><span style="font-size:10.5px;">Historical Ref: ${riskCat} Flood Risk</span>`,
+            { sticky: true }
+          );
+          layer.on({
+            mouseover: () => {
+              (layer as L.Path).setStyle({
+                weight: 1.8,
+                color: isSat ? '#FFFFFF' : '#0F2A22',
+                fillOpacity: 0.28,
+              });
+            },
+            mouseout: () => {
+              allDistrictsLayerRef.current?.resetStyle(layer);
+            },
+            click: (e: L.LeafletMouseEvent) => {
+              L.DomEvent.stopPropagation(e);
+              callbacksRef.current.onSelectLocation({
+                lat: e.latlng.lat,
+                lng: e.latlng.lng,
+                hintState: stName,
+                hintDistrict: dName,
+                fromGeoJsonBoundary: true,
+              });
+            },
+          });
+        },
+      }).addTo(map);
     }
 
-    const stVis = showStations || layerMode === 'water-level' ? 'visible' : 'none';
-    map.setLayoutProperty('stations-circle', 'visibility', stVis);
-    map.setLayoutProperty('stations-label', 'visibility', stVis);
-    map.setPaintProperty(
-      'stations-circle',
-      'circle-color',
-      layerMode === 'water-level' ? '#374151' : '#525B54'
-    );
+    // 3. Bihar 38 Districts Detailed Highlight Layer
+    if (biharDistrictsLayerRef.current) {
+      map.removeLayer(biharDistrictsLayerRef.current);
+      biharDistrictsLayerRef.current = null;
+    }
+    if (showBiharDistricts && biharGeoCache && currentZoom >= 6) {
+      biharDistrictsLayerRef.current = L.geoJSON(biharGeoCache, {
+        pane: 'biharPane',
+        style: (feature) => {
+          const props = (feature?.properties || {}) as Record<string, unknown>;
+          const dName = String(props.district || '');
+          const riskCat = String(props.riskCategory || 'Insufficient') as keyof typeof FLOOD_RISK_PALETTE;
+          const palette = FLOOD_RISK_PALETTE[riskCat] || FLOOD_RISK_PALETTE.Insufficient;
+          const isSelected = Boolean(
+            selectedDistrictName && dName.toLowerCase() === selectedDistrictName.toLowerCase()
+          );
 
-    const emergencyVis = showEmergency || layerMode === 'emergency' ? 'visible' : 'none';
-    map.setLayoutProperty('emergency-sos-halo', 'visibility', emergencyVis);
-    map.setLayoutProperty('emergency-sos-circle', 'visibility', emergencyVis);
-    map.setLayoutProperty('emergency-shelters-circle', 'visibility', emergencyVis);
-    map.setLayoutProperty('emergency-shelters-label', 'visibility', emergencyVis);
+          return {
+            color: isSelected ? '#FDE68A' : isSat ? '#FDE68A' : '#183D32',
+            weight: isSelected ? 3.0 : 0.9,
+            fillColor: palette.fill,
+            fillOpacity: riskActive ? (isSelected ? 0.45 : 0.24) : 0.02,
+          };
+        },
+        onEachFeature: (feature, layer) => {
+          const props = (feature.properties || {}) as Record<string, unknown>;
+          const dName = String(props.district || '');
+          const riskCat = String(props.riskCategory || 'Insufficient');
+          layer.bindTooltip(
+            `<strong>${dName}, Bihar</strong><br/><span style="font-size:10.5px;">Historical Ref: ${riskCat} Risk</span>`,
+            { sticky: true }
+          );
+          layer.on('click', (e: L.LeafletMouseEvent) => {
+            L.DomEvent.stopPropagation(e);
+            callbacksRef.current.onSelectLocation({
+              lat: e.latlng.lat,
+              lng: e.latlng.lng,
+              hintState: 'Bihar',
+              hintDistrict: dName,
+              fromGeoJsonBoundary: true,
+            });
+          });
+        },
+      }).addTo(map);
+    }
 
-    const rescueVis = showRescue || layerMode === 'rescue' ? 'visible' : 'none';
-    map.setLayoutProperty('rescue-teams-circle', 'visibility', rescueVis);
-    map.setLayoutProperty('rescue-teams-label', 'visibility', rescueVis);
+    // 4. Real Natural Earth 1:10m India River Network (bright sky-blue #38BDF8 on satellite — exact match to Home Page!)
+    if (riversLayerRef.current) {
+      map.removeLayer(riversLayerRef.current);
+      riversLayerRef.current = null;
+    }
+    if ((showRivers || layerMode === 'rivers') && riversGeoCache) {
+      riversLayerRef.current = L.geoJSON(riversGeoCache, {
+        pane: 'riversPane',
+        style: (feature) => {
+          const props = (feature?.properties || {}) as Record<string, unknown>;
+          const rName = String(props.name || '');
+          const isSelected = Boolean(selectedRiverName && rName.toLowerCase() === selectedRiverName.toLowerCase());
+          return {
+            color: isSelected ? '#EF4444' : isSat ? '#38BDF8' : '#0284C7',
+            weight: isSelected ? 4.2 : layerMode === 'rivers' ? 2.4 : 1.5,
+            opacity: isSelected ? 1 : 0.92,
+          };
+        },
+        onEachFeature: (feature, layer) => {
+          const props = (feature.properties || {}) as Record<string, string>;
+          const rName = props.name || 'Unnamed River';
+          const basin = props.basin || 'Indian River Basin';
+          const source = props.source || 'Natural Earth 1:10m Physical Vectors';
+          layer.bindTooltip(`<strong>${rName} River</strong><br/><span style="font-size:10px;">${basin} · Click for details</span>`, {
+            sticky: true,
+          });
+          layer.on({
+            mouseover: () => (layer as L.Path).setStyle({ weight: 3.8, color: '#7DD3FC' }),
+            mouseout: () => riversLayerRef.current?.resetStyle(layer),
+            click: (e: L.LeafletMouseEvent) => {
+              L.DomEvent.stopPropagation(e);
+              callbacksRef.current.onSelectRiver({ name: rName, basin, source });
+            },
+          });
+        },
+      }).addTo(map);
+    }
   }, [
+    geoDataVersion,
+    layerMode,
     showRivers,
     showRiskOverlay,
-    showBiharDistricts,
     showAllDistricts,
-    showStations,
-    showEmergency,
-    showRescue,
-    layerMode,
-    ready,
+    showBiharDistricts,
+    selectedStateName,
+    selectedDistrictName,
+    selectedRiverName,
+    currentZoom,
   ]);
 
-  // Keep Emergency SOS, Shelters, Rescue Teams & Highlighted Basin GeoJSON synced
+  // Render Basin Markers (same red/amber/green dots as Home Page map!)
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !ready) return;
-    const sosSrc = map.getSource('emergency-sos') as maplibregl.GeoJSONSource | undefined;
-    sosSrc?.setData({
-      type: 'FeatureCollection',
-      features: sosRequests.map((s) => ({
-        type: 'Feature',
-        properties: {
-          id: s.id,
-          category: s.category,
-          priority: s.priority,
-          locationLabel: s.locationLabel,
-          status: s.status,
-        },
-        geometry: { type: 'Point', coordinates: [s.lng, s.lat] },
-      })),
+    const group = basinsGroupRef.current;
+    if (!group) return;
+    group.clearLayers();
+    basins.forEach((b) => {
+      const fill =
+        b.riskLevel === 'High' ? '#EF4444' : b.riskLevel === 'Moderate' ? '#F59E0B' : '#22C55E';
+      L.circleMarker(b.coordinates, {
+        pane: 'markersPane',
+        radius: 5.5,
+        color: '#FFFFFF',
+        weight: 1.8,
+        fillColor: fill,
+        fillOpacity: 1,
+      })
+        .bindTooltip(`<strong>${b.name}</strong> (${b.state})<br/><span style="font-size:10px;">${b.riskLevel} Risk · ${b.district}</span>`, {
+          direction: 'top',
+        })
+        .on('click', (e: L.LeafletMouseEvent) => {
+          L.DomEvent.stopPropagation(e);
+          callbacksRef.current.onSelectLocation({
+            lat: b.coordinates[0],
+            lng: b.coordinates[1],
+            hintName: `${b.name} — ${b.district}`,
+            hintState: b.state,
+            hintDistrict: b.district.split('&')[0]?.trim(),
+          });
+        })
+        .addTo(group);
     });
-  }, [sosRequests, ready]);
+  }, [basins]);
 
+  // Render Monitoring Gauge Stations (27 real CWC/WRD sites)
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !ready) return;
-    const shSrc = map.getSource('emergency-shelters') as maplibregl.GeoJSONSource | undefined;
-    shSrc?.setData({
-      type: 'FeatureCollection',
-      features: shelters.map((sh) => ({
-        type: 'Feature',
-        properties: {
-          id: sh.id,
-          name: sh.name,
-          district: sh.district,
-          capacity: sh.capacity,
-          occupied: sh.occupied,
-        },
-        geometry: { type: 'Point', coordinates: [sh.lng, sh.lat] },
-      })),
+    const group = stationsGroupRef.current;
+    if (!group) return;
+    group.clearLayers();
+    if (!showStations && layerMode !== 'water-level') return;
+
+    VERIFIED_MONITORING_STATIONS.forEach((st) => {
+      L.circleMarker([st.lat, st.lng], {
+        pane: 'markersPane',
+        radius: layerMode === 'water-level' ? 6 : 4.2,
+        color: '#FFFFFF',
+        weight: 1.5,
+        fillColor: '#4B5563',
+        fillOpacity: 0.95,
+      })
+        .bindTooltip(
+          `<strong>${st.name}</strong><br/><span style="font-size:10px;">${st.river} River · ${st.district}, ${st.state}</span><br/><span style="font-size:10px;color:#6B7280;">Live level: Unavailable (CWC pending)</span>`,
+          { direction: 'top' }
+        )
+        .on('click', (e: L.LeafletMouseEvent) => {
+          L.DomEvent.stopPropagation(e);
+          callbacksRef.current.onSelectLocation({
+            lat: st.lat,
+            lng: st.lng,
+            hintName: st.name,
+            hintState: st.state,
+            hintDistrict: st.district,
+            fromStation: st,
+          });
+        })
+        .addTo(group);
     });
-  }, [shelters, ready]);
+  }, [showStations, layerMode]);
 
+  // Render Emergency SOS Requests & Safe Shelters
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !ready) return;
-    const teamSrc = map.getSource('rescue-teams') as maplibregl.GeoJSONSource | undefined;
-    teamSrc?.setData({
-      type: 'FeatureCollection',
-      features: rescueTeams.map((t) => ({
-        type: 'Feature',
-        properties: {
-          id: t.id,
-          name: t.name,
-          unit: t.unit,
-          status: t.status,
-        },
-        geometry: { type: 'Point', coordinates: [t.lng, t.lat] },
-      })),
+    const group = emergencyGroupRef.current;
+    if (!group) return;
+    group.clearLayers();
+    if (!showEmergency && layerMode !== 'emergency') return;
+
+    shelters.forEach((sh) => {
+      L.circleMarker([sh.lat, sh.lng], {
+        pane: 'markersPane',
+        radius: 6,
+        color: '#FFFFFF',
+        weight: 2,
+        fillColor: '#183D32',
+        fillOpacity: 1,
+      })
+        .bindTooltip(
+          `<strong>Shelter: ${sh.name}</strong><br/><span style="font-size:10px;">${sh.district} · ${sh.occupied}/${sh.capacity} occupied</span>`,
+          { direction: 'top' }
+        )
+        .on('click', (e: L.LeafletMouseEvent) => {
+          L.DomEvent.stopPropagation(e);
+          callbacksRef.current.onSelectShelter?.(sh);
+        })
+        .addTo(group);
     });
-  }, [rescueTeams, ready]);
 
+    sosRequests.forEach((s) => {
+      L.circleMarker([s.lat, s.lng], {
+        pane: 'markersPane',
+        radius: 11,
+        color: '#C62828',
+        weight: 0,
+        fillColor: '#C62828',
+        fillOpacity: 0.25,
+        interactive: false,
+      }).addTo(group);
+
+      L.circleMarker([s.lat, s.lng], {
+        pane: 'markersPane',
+        radius: 6,
+        color: '#FFFFFF',
+        weight: 2,
+        fillColor: '#C62828',
+        fillOpacity: 1,
+      })
+        .bindTooltip(
+          `<strong>SOS: ${s.category}</strong><br/><span style="font-size:10px;">${s.locationLabel} · ${s.priority} Priority (DEMO)</span>`,
+          { direction: 'top' }
+        )
+        .on('click', (e: L.LeafletMouseEvent) => {
+          L.DomEvent.stopPropagation(e);
+          callbacksRef.current.onSelectSOS?.(s);
+        })
+        .addTo(group);
+    });
+  }, [showEmergency, layerMode, sosRequests, shelters]);
+
+  // Render Rescue Teams
+  useEffect(() => {
+    const group = rescueGroupRef.current;
+    if (!group) return;
+    group.clearLayers();
+    if (!showRescue && layerMode !== 'rescue') return;
+
+    rescueTeams.forEach((t) => {
+      L.circleMarker([t.lat, t.lng], {
+        pane: 'markersPane',
+        radius: 6.5,
+        color: '#FFFFFF',
+        weight: 2,
+        fillColor: '#0E7490',
+        fillOpacity: 1,
+      })
+        .bindTooltip(
+          `<strong>${t.name}</strong><br/><span style="font-size:10px;">${t.unit} · ${t.status} (DEMO)</span>`,
+          { direction: 'top' }
+        )
+        .on('click', (e: L.LeafletMouseEvent) => {
+          L.DomEvent.stopPropagation(e);
+          callbacksRef.current.onSelectRescueTeam?.(t);
+        })
+        .addTo(group);
+    });
+  }, [showRescue, layerMode, rescueTeams]);
+
+  // Highlighted Configurable Basin bounding rectangle
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !ready) return;
-    const bSrc = map.getSource('highlighted-basin') as maplibregl.GeoJSONSource | undefined;
-    if (!highlightedBasin) {
-      bSrc?.setData({ type: 'FeatureCollection', features: [] });
-      return;
+    if (!map) return;
+    if (basinBoxLayerRef.current) {
+      map.removeLayer(basinBoxLayerRef.current);
+      basinBoxLayerRef.current = null;
     }
+    if (!highlightedBasin) return;
     const [west, south, east, north] = highlightedBasin.bbox;
-    bSrc?.setData({
-      type: 'FeatureCollection',
-      features: [
-        {
-          type: 'Feature',
-          properties: { name: highlightedBasin.name },
-          geometry: {
-            type: 'Polygon',
-            coordinates: [
-              [
-                [west, south],
-                [east, south],
-                [east, north],
-                [west, north],
-                [west, south],
-              ],
-            ],
-          },
-        },
+    basinBoxLayerRef.current = L.rectangle(
+      [
+        [south, west],
+        [north, east],
       ],
-    });
-  }, [highlightedBasin, ready]);
-
-  // Highlight selected Bihar district & selected river
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !ready) return;
-    map.setFilter('bihar-highlight', ['==', ['get', 'district'], selectedDistrictName || '']);
-  }, [selectedDistrictName, ready]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !ready) return;
-    if (selectedRiverName) {
-      map.setPaintProperty('rivers-line', 'line-color', [
-        'case',
-        ['==', ['get', 'name'], selectedRiverName],
-        '#DC2626',
-        '#0E7490',
-      ]);
-      map.setPaintProperty('rivers-line', 'line-width', [
-        'case',
-        ['==', ['get', 'name'], selectedRiverName],
-        4.6,
-        ['interpolate', ['linear'], ['zoom'], 4, 1.4, 8, 2.2, 12, 3.2],
-      ]);
-    } else {
-      map.setPaintProperty('rivers-line', 'line-color', '#0E7490');
-    }
-  }, [selectedRiverName, ready]);
+      {
+        color: '#38BDF8',
+        weight: 2.2,
+        dashArray: '6 4',
+        fillColor: '#38BDF8',
+        fillOpacity: 0.08,
+        interactive: false,
+      }
+    ).addTo(map);
+  }, [highlightedBasin]);
 
   // Smooth flyTo / fitBounds when search or buttons change target
   useEffect(() => {
@@ -1309,53 +1001,52 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
     if (flyTarget.bbox) {
       map.fitBounds(
         [
-          [flyTarget.bbox[0], flyTarget.bbox[1]],
-          [flyTarget.bbox[2], flyTarget.bbox[3]],
+          [flyTarget.bbox[1], flyTarget.bbox[0]],
+          [flyTarget.bbox[3], flyTarget.bbox[2]],
         ],
-        { padding: 36, maxZoom: 14, duration: 950 }
+        { padding: [36, 36], maxZoom: 13, animate: true, duration: 0.85 }
       );
     } else {
-      map.flyTo({
-        center: [flyTarget.lng, flyTarget.lat],
-        zoom: flyTarget.zoom,
-        duration: 950,
-      });
+      map.flyTo([flyTarget.lat, flyTarget.lng], Math.round(flyTarget.zoom), { duration: 0.85 });
     }
   }, [flyTarget]);
 
-  // Update highlighted selected marker pin
+  // Highlighted selected pin marker
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-
     if (!selectedPoint) {
-      markerRef.current?.remove();
-      markerRef.current = null;
+      if (selectedMarkerRef.current) {
+        map.removeLayer(selectedMarkerRef.current);
+        selectedMarkerRef.current = null;
+      }
       return;
     }
-
-    if (!markerRef.current) {
-      const el = document.createElement('div');
-      el.className = 'w-4 h-4 rounded-full bg-[#183D32] border-[3px] border-white shadow-lg ring-4 ring-[#183D32]/30';
-      markerRef.current = new maplibregl.Marker({ element: el })
-        .setLngLat([selectedPoint.lng, selectedPoint.lat])
-        .addTo(map);
+    if (!selectedMarkerRef.current) {
+      selectedMarkerRef.current = L.circleMarker([selectedPoint.lat, selectedPoint.lng], {
+        pane: 'markersPane',
+        radius: 8,
+        color: '#FFFFFF',
+        weight: 3,
+        fillColor: '#183D32',
+        fillOpacity: 1,
+      }).addTo(map);
     } else {
-      markerRef.current.setLngLat([selectedPoint.lng, selectedPoint.lat]);
+      selectedMarkerRef.current.setLatLng([selectedPoint.lat, selectedPoint.lng]);
     }
   }, [selectedPoint]);
 
   const handleResetIndia = () => {
-    mapRef.current?.flyTo({ center: [82.5, 22.8], zoom: 4.3, duration: 800 });
+    mapRef.current?.flyTo([22.8, 82.5], 5, { duration: 0.75 });
   };
 
   const handleFocusBihar = () => {
     mapRef.current?.fitBounds(
       [
-        [83.32, 24.28],
-        [88.29, 27.52],
+        [24.28, 83.32],
+        [27.52, 88.29],
       ],
-      { padding: 28, duration: 850 }
+      { padding: [28, 28], animate: true, duration: 0.8 }
     );
   };
 
@@ -1370,8 +1061,12 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
       (pos) => {
         setGeoLocating(false);
         const { latitude, longitude } = pos.coords;
-        mapRef.current?.flyTo({ center: [longitude, latitude], zoom: 12.5, duration: 1000 });
-        onSelectLocation({ lat: latitude, lng: longitude, hintName: 'My Current Location' });
+        mapRef.current?.flyTo([latitude, longitude], 12, { duration: 0.9 });
+        callbacksRef.current.onSelectLocation({
+          lat: latitude,
+          lng: longitude,
+          hintName: 'My Current Location',
+        });
       },
       (err) => {
         setGeoLocating(false);
@@ -1399,22 +1094,20 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
   return (
     <div
       ref={mapWrapperRef}
-      className={`relative w-full ${heightClass} rounded-xl overflow-hidden border border-[#DCDAD0] dark:border-[#24362D] bg-[#E8EFE7] shadow-sm`}
+      className={`relative w-full ${heightClass} rounded-xl overflow-hidden border border-[#DCDAD0] dark:border-[#24362D] bg-[#0E1E19] shadow-sm`}
     >
       <div ref={containerRef} className="w-full h-full" />
 
       {/* Top-Left Zoom Tier Indicator */}
-      <div className="absolute top-3 left-3 z-10 flex flex-wrap items-center gap-2 pointer-events-none">
-        <div className="px-3 py-1.5 rounded-lg bg-white/94 dark:bg-[#16221C]/94 backdrop-blur-xs border border-[#DCDAD0] dark:border-[#24362D] shadow-sm text-xs">
-          <span className="font-semibold text-[#183D32] dark:text-[#EEF2EE]">
+      <div className="absolute top-3 left-3 z-[450] flex flex-wrap items-center gap-2 pointer-events-none">
+        <div className="px-3 py-1.5 rounded-lg bg-[#14201A]/90 backdrop-blur-xs border border-white/15 shadow-sm text-xs text-white">
+          <span className="font-semibold">
             Zoom Level {tier.level}: {tier.label}
           </span>
-          <span className="hidden sm:inline text-[#525B54] dark:text-[#A8B9A0] ml-1.5">
-            · {tier.description}
-          </span>
+          <span className="hidden sm:inline text-[#C9D8CC] ml-1.5">· {tier.description}</span>
         </div>
         {loadingData && (
-          <div className="px-2.5 py-1.5 rounded-lg bg-white/94 dark:bg-[#16221C]/94 border border-[#DCDAD0] dark:border-[#24362D] text-[11px] flex items-center gap-1.5 text-[#183D32] dark:text-[#EEF2EE]">
+          <div className="px-2.5 py-1.5 rounded-lg bg-[#14201A]/90 border border-white/15 text-[11px] flex items-center gap-1.5 text-white">
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
             Loading boundaries…
           </div>
@@ -1423,21 +1116,21 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
 
       {/* Data/GPS Error Banner */}
       {(dataError || geoError) && (
-        <div className="absolute top-14 left-3 z-10 max-w-sm px-3 py-2 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs flex items-start gap-2 shadow-sm">
+        <div className="absolute top-14 left-3 z-[450] max-w-sm px-3 py-2 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] text-xs flex items-start gap-2 shadow-sm">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{dataError || geoError}</span>
         </div>
       )}
 
       {/* Right-Side Interactive Controls */}
-      <div className="absolute top-3 right-3 z-10 flex flex-col gap-1.5">
-        <div className="flex flex-col rounded-lg overflow-hidden bg-white/95 dark:bg-[#16221C]/95 border border-[#DCDAD0] dark:border-[#24362D] shadow-sm">
+      <div className="absolute top-3 right-3 z-[450] flex flex-col gap-1.5">
+        <div className="flex flex-col rounded-lg overflow-hidden bg-[#14201A]/90 border border-white/20 shadow-sm text-white">
           <button
             type="button"
             onClick={() => mapRef.current?.zoomIn()}
             aria-label="Zoom in"
             title="Zoom In"
-            className="w-9 h-9 flex items-center justify-center text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] dark:hover:bg-[#24362D] border-b border-[#E7E8E1] dark:border-[#24362D] cursor-pointer"
+            className="w-9 h-9 flex items-center justify-center hover:bg-[#183D32] border-b border-white/15 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
           </button>
@@ -1446,7 +1139,7 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
             onClick={() => mapRef.current?.zoomOut()}
             aria-label="Zoom out"
             title="Zoom Out"
-            className="w-9 h-9 flex items-center justify-center text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] dark:hover:bg-[#24362D] cursor-pointer"
+            className="w-9 h-9 flex items-center justify-center hover:bg-[#183D32] cursor-pointer"
           >
             <Minus className="w-4 h-4" />
           </button>
@@ -1457,7 +1150,7 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
           onClick={handleResetIndia}
           aria-label="Reset map to India"
           title="Reset to India View"
-          className="w-9 h-9 rounded-lg bg-white/95 dark:bg-[#16221C]/95 border border-[#DCDAD0] dark:border-[#24362D] flex items-center justify-center text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] dark:hover:bg-[#24362D] shadow-sm cursor-pointer"
+          className="w-9 h-9 rounded-lg bg-[#14201A]/90 border border-white/20 flex items-center justify-center text-white hover:bg-[#183D32] shadow-sm cursor-pointer"
         >
           <RotateCcw className="w-4 h-4" />
         </button>
@@ -1466,7 +1159,7 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
           type="button"
           onClick={handleFocusBihar}
           title="Focus Bihar (38 Districts)"
-          className="h-9 px-2 rounded-lg bg-[#183D32] hover:bg-[#112D24] text-white text-[10px] font-bold tracking-tight shadow-sm cursor-pointer"
+          className="h-9 px-2 rounded-lg bg-[#183D32] hover:bg-[#244B3B] border border-white/20 text-white text-[10px] font-bold tracking-tight shadow-sm cursor-pointer"
         >
           Bihar
         </button>
@@ -1476,7 +1169,7 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
           onClick={handleLocateMe}
           aria-label="Move to current location"
           title="Current GPS Location"
-          className="w-9 h-9 rounded-lg bg-white/95 dark:bg-[#16221C]/95 border border-[#DCDAD0] dark:border-[#24362D] flex items-center justify-center text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] dark:hover:bg-[#24362D] shadow-sm cursor-pointer"
+          className="w-9 h-9 rounded-lg bg-[#14201A]/90 border border-white/20 flex items-center justify-center text-white hover:bg-[#183D32] shadow-sm cursor-pointer"
         >
           {geoLocating ? <Loader2 className="w-4 h-4 animate-spin" /> : <LocateFixed className="w-4 h-4" />}
         </button>
@@ -1486,32 +1179,49 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
           onClick={handleToggleFullscreen}
           aria-label={isFullscreen ? 'Exit fullscreen map' : 'Open fullscreen map'}
           title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Map'}
-          className="w-9 h-9 rounded-lg bg-white/95 dark:bg-[#16221C]/95 border border-[#DCDAD0] dark:border-[#24362D] flex items-center justify-center text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] dark:hover:bg-[#24362D] shadow-sm cursor-pointer"
+          className="w-9 h-9 rounded-lg bg-[#14201A]/90 border border-white/20 flex items-center justify-center text-white hover:bg-[#183D32] shadow-sm cursor-pointer"
         >
           {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
         </button>
       </div>
 
-      {/* Bottom-Left 5-Tier Risk Legend (above scale control) */}
-      <div className="absolute bottom-9 left-3 z-10 bg-white/93 dark:bg-[#16221C]/93 backdrop-blur-xs border border-[#DCDAD0] dark:border-[#24362D] rounded-lg px-2.5 py-2 text-[10.5px] shadow-sm pointer-events-none hidden sm:flex items-center gap-2.5">
-        <span className="flex items-center gap-1 text-[#242824] dark:text-[#EEF2EE]">
-          <span className="w-2.5 h-2.5 rounded-xs bg-[#DC2626]" /> High
+      {/* Bottom-Left Risk & Overlay Legend (matching Home Page dark glass style!) */}
+      <div className="absolute bottom-9 left-3 z-[450] bg-[#14201A]/90 backdrop-blur-xs border border-white/15 rounded-lg px-2.5 py-2 text-[10.5px] text-white shadow-sm pointer-events-none hidden sm:flex flex-wrap items-center gap-2.5 max-w-[78%]">
+        <span className="flex items-center gap-1">
+          <span className="w-2.5 h-2.5 rounded-full bg-[#DC2626]" /> High Risk
         </span>
-        <span className="flex items-center gap-1 text-[#242824] dark:text-[#EEF2EE]">
-          <span className="w-2.5 h-2.5 rounded-xs bg-[#E66A35]" /> Elevated
+        <span className="flex items-center gap-1">
+          <span className="w-2.5 h-2.5 rounded-full bg-[#E66A35]" /> Elevated
         </span>
-        <span className="flex items-center gap-1 text-[#242824] dark:text-[#EEF2EE]">
-          <span className="w-2.5 h-2.5 rounded-xs bg-[#EAB308]" /> Moderate
+        <span className="flex items-center gap-1">
+          <span className="w-2.5 h-2.5 rounded-full bg-[#EAB308]" /> Moderate
         </span>
-        <span className="flex items-center gap-1 text-[#242824] dark:text-[#EEF2EE]">
-          <span className="w-2.5 h-2.5 rounded-xs bg-[#16A34A]" /> Low
+        <span className="flex items-center gap-1">
+          <span className="w-2.5 h-2.5 rounded-full bg-[#16A34A]" /> Low
         </span>
-        <span className="flex items-center gap-1 text-[#242824] dark:text-[#EEF2EE]">
-          <span className="w-2.5 h-2.5 rounded-xs bg-[#9CA3AF]" /> No Data
+        <span className="flex items-center gap-1 text-[#7DD3FC] font-medium border-l border-white/15 pl-2">
+          <span className="w-3 h-0.5 bg-[#38BDF8] inline-block" /> Rivers
         </span>
-        <span className="flex items-center gap-1 text-[#0B4F6C] font-medium border-l border-[#DCDAD0] dark:border-[#24362D] pl-2">
-          <span className="w-3 h-0.5 bg-[#0E7490] inline-block" /> Rivers
-        </span>
+        {(showStations || layerMode === 'water-level') && (
+          <span className="flex items-center gap-1 text-[#E5E7EB]">
+            <span className="w-2 h-2 rounded-full bg-[#4B5563] border border-white inline-block" /> Gauge Sites
+          </span>
+        )}
+        {(showEmergency || layerMode === 'emergency') && (
+          <>
+            <span className="flex items-center gap-1 text-[#FCA5A5] font-medium">
+              <span className="w-2 h-2 rounded-full bg-[#C62828] border border-white inline-block" /> SOS
+            </span>
+            <span className="flex items-center gap-1 text-[#A8D1B5]">
+              <span className="w-2 h-2 rounded-full bg-[#183D32] border border-white inline-block" /> Shelters
+            </span>
+          </>
+        )}
+        {(showRescue || layerMode === 'rescue') && (
+          <span className="flex items-center gap-1 text-[#7DD3FC] font-medium">
+            <span className="w-2 h-2 rounded-full bg-[#0E7490] border border-white inline-block" /> Rescue
+          </span>
+        )}
       </div>
     </div>
   );

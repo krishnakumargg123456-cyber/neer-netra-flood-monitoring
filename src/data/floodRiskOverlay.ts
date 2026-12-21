@@ -82,6 +82,14 @@ export const STATE_FLOOD_RISK_REF: Record<string, { category: FloodRiskCategory;
   'Tamil Nadu': { category: 'Low', note: 'Coastal/deltaic districts impacted mainly during Northeast Monsoon cyclones.' },
   Rajasthan: { category: 'Low', note: 'Largely arid; localized flash floods occur occasionally in eastern Chambal/Luni pockets.' },
   Goa: { category: 'Low', note: 'Localized coastal river flooding during extreme high-tide monsoon events.' },
+  Mizoram: { category: 'Moderate', note: 'Steep hill catchments experience monsoon flash floods, Tlawng/Chhimtuipui rise, and landslides.' },
+  Nagaland: { category: 'Moderate', note: 'Hilly river valleys (Dhansiri, Doyang) face intense monsoon runoff and localized flash floods.' },
+  Ladakh: { category: 'Low', note: 'Cold high-altitude desert; rare cloudbursts and glacial melt events in Indus/Shyok valleys.' },
+  'Andaman and Nicobar Islands': { category: 'Moderate', note: 'Tropical islands exposed to cyclonic storm surges, coastal inundation, and intense rainfall.' },
+  Lakshadweep: { category: 'Moderate', note: 'Low-lying coral atolls vulnerable to cyclonic surges, high waves, and coastal flooding.' },
+  Puducherry: { category: 'Moderate', note: 'Coastal UT exposed to Northeast Monsoon depressions and Bay of Bengal cyclonic flooding.' },
+  Chandigarh: { category: 'Low', note: 'Planned urban drainage; occasional localized waterlogging during extreme monsoon spells.' },
+  'Dadra and Nagar Haveli and Daman and Diu': { category: 'Moderate', note: 'Coastal & Daman Ganga riverfront exposed to heavy monsoon rain and high-tide surges.' },
 };
 
 /**

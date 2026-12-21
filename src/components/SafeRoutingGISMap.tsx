@@ -539,7 +539,7 @@ export const SafeRoutingGISMap: React.FC<SafeRoutingGISMapProps> = ({
 
     map.addControl(new maplibregl.ScaleControl({ maxWidth: 110, unit: 'metric' }), 'bottom-left');
 
-    map.on('load', async () => {
+    map.once('style.load', async () => {
       mapRef.current = map;
       setReady(true);
 

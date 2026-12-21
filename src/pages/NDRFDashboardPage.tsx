@@ -29,7 +29,6 @@ import {
   Info,
   Radio,
   Cpu,
-  Bell,
   Siren,
   LifeBuoy,
   BookOpen,

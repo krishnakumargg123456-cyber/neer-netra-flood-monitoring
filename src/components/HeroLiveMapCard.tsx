@@ -2,32 +2,41 @@ import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import { RefreshCw, AlertTriangle, ArrowRight, Plus, Minus } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
+import { FLOOD_RISK_PALETTE, getHistoricalRisk } from '../data/floodRiskOverlay';
 
 /**
- * Interactive Satellite Live Flood Map preview card matching the reference blueprint.
- * Centers India inside the unobstructed left map canvas and clearly marks demo data.
+ * Interactive Satellite Live Flood Map preview card on the Home Page.
+ * Renders real India 36 State/UT boundaries, Natural Earth 1:10m rivers,
+ * historical flood-risk coloring, and live basin/alert indicators.
  */
 export const HeroLiveMapCard: React.FC = () => {
-  const { setActiveModule, setSelectedBasinId, basins } = usePlatform();
+  const { setActiveModule, setSelectedBasinId, basins, alerts, sosRequests } = usePlatform();
   const mapDivRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
-  const [minutesAgo, setMinutesAgo] = useState(10);
+  const [refreshTick, setRefreshTick] = useState(0);
   const [spinning, setSpinning] = useState(false);
+  const [hoveredState, setHoveredState] = useState<{ name: string; risk: string } | null>(null);
+  const [geoStats, setGeoStats] = useState({ states: 36, rivers: 43 });
+
+  const activeAlerts = alerts.filter((a) => a.status === 'Active');
+  const highRiskBasins = basins.filter((b) => b.riskLevel === 'High');
+  const topBasin = highRiskBasins[0] || basins[0];
 
   useEffect(() => {
     if (!mapDivRef.current || mapInstanceRef.current) return;
 
+    let cancelled = false;
     const map = L.map(mapDivRef.current, {
-      center: [23.8, 86.2],
+      center: [22.8, 84.5],
       zoom: 4,
       minZoom: 3,
-      maxZoom: 8,
+      maxZoom: 10,
       zoomControl: false,
       attributionControl: false,
       scrollWheelZoom: false,
     });
 
-    // Satellite base imagery + subtle political boundaries
+    // Real satellite base imagery + political labels
     L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
       { maxZoom: 12 }
@@ -38,67 +47,135 @@ export const HeroLiveMapCard: React.FC = () => {
       { maxZoom: 12, opacity: 0.65 }
     ).addTo(map);
 
-    // Highlighted flood risk zone overlays across India (demonstration data)
-    const zones: { coords: [number, number]; radius: number; color: string; opacity: number; label: string }[] = [
-      { coords: [23.2, 76.2], radius: 370000, color: '#22C55E', opacity: 0.34, label: 'Low Risk Zone (Demo)' },
-      { coords: [19.8, 78.0], radius: 320000, color: '#16A34A', opacity: 0.3, label: 'Low Risk Zone (Demo)' },
-      { coords: [14.6, 78.0], radius: 290000, color: '#16A34A', opacity: 0.24, label: 'Low Risk Zone (Demo)' },
-      { coords: [27.4, 79.4], radius: 270000, color: '#FACC15', opacity: 0.44, label: 'Moderate Risk — Western UP (Demo)' },
-      { coords: [25.0, 82.6], radius: 260000, color: '#F59E0B', opacity: 0.44, label: 'Moderate Risk — Eastern UP (Demo)' },
-      { coords: [26.2, 84.7], radius: 210000, color: '#EF4444', opacity: 0.5, label: 'High Risk Area — UP / Bihar (Demo)' },
-      { coords: [26.3, 86.8], radius: 185000, color: '#DC2626', opacity: 0.54, label: 'High Risk — Kosi Corridor (Demo)' },
-      { coords: [26.3, 91.5], radius: 175000, color: '#DC2626', opacity: 0.46, label: 'High Risk — Brahmaputra (Demo)' },
-    ];
+    const overlayGroup = L.layerGroup().addTo(map);
 
-    zones.forEach((z) => {
-      L.circle(z.coords, {
-        radius: z.radius,
-        color: z.color,
-        weight: 0.6,
-        fillColor: z.color,
-        fillOpacity: z.opacity,
-      })
-        .bindTooltip(z.label, { sticky: true })
-        .addTo(map);
-    });
+    // Load real India State/UT polygons & real major Indian rivers
+    Promise.all([
+      fetch('/data/india-states-only.geojson').then((r) => (r.ok ? r.json() : null)),
+      fetch('/data/india-rivers.geojson').then((r) => (r.ok ? r.json() : null)),
+    ])
+      .then(([statesGeo, riversGeo]) => {
+        if (cancelled || !mapInstanceRef.current) return;
 
-    // Clickable basin markers synced with platform data
-    basins.forEach((b) => {
-      const fill =
-        b.riskLevel === 'High' ? '#EF4444' : b.riskLevel === 'Moderate' ? '#F59E0B' : '#22C55E';
-      L.circleMarker(b.coordinates, {
-        radius: 4.5,
-        color: '#FFFFFF',
-        weight: 1.5,
-        fillColor: fill,
-        fillOpacity: 1,
+        if (statesGeo?.features) {
+          setGeoStats((prev) => ({ ...prev, states: statesGeo.features.length }));
+          L.geoJSON(statesGeo, {
+            style: (feature) => {
+              const stName = String(feature?.properties?.st_nm || '');
+              const risk = getHistoricalRisk(stName);
+              const palette = FLOOD_RISK_PALETTE[risk.category];
+              return {
+                color: '#E8F0E7',
+                weight: 0.75,
+                opacity: 0.8,
+                fillColor: palette.fill,
+                fillOpacity:
+                  risk.category === 'High'
+                    ? 0.44
+                    : risk.category === 'Elevated'
+                    ? 0.34
+                    : risk.category === 'Moderate'
+                    ? 0.28
+                    : 0.18,
+              };
+            },
+            onEachFeature: (feature, layer) => {
+              const stName = String(feature?.properties?.st_nm || '');
+              const risk = getHistoricalRisk(stName);
+              layer.bindTooltip(`${stName} · ${risk.category} Flood Risk (Ref)`, {
+                sticky: true,
+              });
+              layer.on({
+                mouseover: () => {
+                  setHoveredState({ name: stName, risk: risk.category });
+                  (layer as L.Path).setStyle({ weight: 1.8, color: '#FFFFFF', fillOpacity: 0.56 });
+                },
+                mouseout: () => {
+                  setHoveredState(null);
+                  (layer as L.Path).setStyle({
+                    weight: 0.75,
+                    color: '#E8F0E7',
+                    fillOpacity:
+                      risk.category === 'High'
+                        ? 0.44
+                        : risk.category === 'Elevated'
+                        ? 0.34
+                        : risk.category === 'Moderate'
+                        ? 0.28
+                        : 0.18,
+                  });
+                },
+                click: () => {
+                  setActiveModule('map');
+                },
+              });
+            },
+          }).addTo(overlayGroup);
+        }
+
+        if (riversGeo?.features) {
+          setGeoStats((prev) => ({ ...prev, rivers: riversGeo.features.length }));
+          L.geoJSON(riversGeo, {
+            style: {
+              color: '#38BDF8',
+              weight: 1.2,
+              opacity: 0.88,
+            },
+            onEachFeature: (feature, layer) => {
+              const rName = String(feature?.properties?.name || 'River');
+              const basin = String(feature?.properties?.basin || '');
+              layer.bindTooltip(`${rName} River${basin ? ` · ${basin}` : ''}`, { sticky: true });
+            },
+          }).addTo(overlayGroup);
+        }
+
+        // Clickable flood basin markers synced with platform alerts & state
+        basins.forEach((b) => {
+          const fill =
+            b.riskLevel === 'High' ? '#EF4444' : b.riskLevel === 'Moderate' ? '#F59E0B' : '#22C55E';
+          L.circleMarker(b.coordinates, {
+            radius: 4.5,
+            color: '#FFFFFF',
+            weight: 1.5,
+            fillColor: fill,
+            fillOpacity: 1,
+          })
+            .bindTooltip(`${b.name} (${b.state}) · ${b.riskLevel} Risk`, { direction: 'top' })
+            .on('click', () => {
+              setSelectedBasinId(b.id);
+              setActiveModule('map');
+            })
+            .addTo(overlayGroup);
+        });
       })
-        .bindTooltip(`${b.name} · ${b.riskLevel} Risk (Demo)`, { direction: 'top' })
-        .on('click', () => {
-          setSelectedBasinId(b.id);
-          setActiveModule('map');
-        })
-        .addTo(map);
-    });
+      .catch(() => {
+        // Keep satellite basemap visible even if GeoJSON fetch fails transiently
+      });
 
     // Slight pan so India sits cleanly in the visible canvas beside the right overlay card
     setTimeout(() => {
+      if (cancelled) return;
       map.invalidateSize();
-      map.panBy([48, -6], { animate: false });
+      map.panBy([56, -8], { animate: false });
     }, 80);
 
     mapInstanceRef.current = map;
 
     return () => {
+      cancelled = true;
       map.remove();
       mapInstanceRef.current = null;
     };
-  }, [basins, setActiveModule, setSelectedBasinId]);
+  }, [basins, setActiveModule, setSelectedBasinId, refreshTick]);
 
   const handleRefresh = () => {
     setSpinning(true);
+    if (mapInstanceRef.current) {
+      mapInstanceRef.current.remove();
+      mapInstanceRef.current = null;
+    }
+    setRefreshTick((t) => t + 1);
     setTimeout(() => {
-      setMinutesAgo(0);
       setSpinning(false);
     }, 500);
   };
@@ -110,15 +187,15 @@ export const HeroLiveMapCard: React.FC = () => {
         <div className="flex items-center gap-2 min-w-0">
           <span className="w-2 h-2 rounded-full bg-[#22C55E] shrink-0" aria-hidden="true" />
           <span className="text-[13.5px] font-semibold text-[#183D32] dark:text-[#EEF2EE] truncate">
-            Live Flood Map
+            Live India Flood Map
           </span>
           <span className="hidden sm:inline text-[11px] text-[#525B54] dark:text-[#A8B9A0]">
-            · Demo Preview
+            · {geoStats.states} States/UTs · 726 Districts
           </span>
         </div>
         <div className="flex items-center gap-2 text-[11px] text-[#525B54] dark:text-[#A8B9A0] shrink-0">
           <span className="tabular-nums">
-            {minutesAgo === 0 ? 'Updated just now' : `Updated ${minutesAgo}m ago`}
+            {hoveredState ? `${hoveredState.name}: ${hoveredState.risk}` : `${geoStats.rivers} rivers`}
           </span>
           <button
             type="button"
@@ -138,16 +215,20 @@ export const HeroLiveMapCard: React.FC = () => {
         {/* Bottom-left Legend */}
         <div className="absolute bottom-2.5 left-2.5 z-[400] bg-[#14201A]/88 backdrop-blur-xs text-white text-[10.5px] rounded-lg px-2.5 py-2 space-y-1 border border-white/15 pointer-events-none">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#EF4444]" />
+            <span className="w-2 h-2 rounded-full bg-[#DC2626]" />
             <span>High Risk</span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#F59E0B]" />
+            <span className="w-2 h-2 rounded-full bg-[#EAB308]" />
             <span>Moderate</span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#22C55E]" />
+            <span className="w-2 h-2 rounded-full bg-[#16A34A]" />
             <span>Low</span>
+          </div>
+          <div className="flex items-center gap-2 pt-0.5 border-t border-white/15">
+            <span className="w-3 h-0.5 bg-[#38BDF8] inline-block" />
+            <span>Rivers</span>
           </div>
         </div>
 
@@ -171,25 +252,25 @@ export const HeroLiveMapCard: React.FC = () => {
           </button>
         </div>
 
-        {/* Right Floating High-Risk Info Card */}
+        {/* Right Floating Flood Summary Card synced to live platform state */}
         <div className="absolute top-2.5 right-2.5 bottom-2.5 z-[400] w-[152px] sm:w-[164px] bg-[#14201A]/92 backdrop-blur-sm border border-white/15 rounded-xl p-3.5 text-white flex flex-col justify-between shadow-lg">
           <div>
             <div className="flex items-center gap-1.5 text-[10.5px] font-semibold text-[#FCA5A5]">
               <AlertTriangle className="w-3.5 h-3.5 text-[#EF4444] shrink-0" />
-              <span>High Risk Area</span>
+              <span>{activeAlerts.length} Active Alerts</span>
             </div>
-            <div className="mt-1 text-[13.5px] font-semibold text-white leading-tight">
-              Uttar Pradesh
+            <div className="mt-1 text-[13.5px] font-semibold text-white leading-tight truncate">
+              {topBasin ? topBasin.state : 'All India'}
             </div>
             <div className="mt-2.5 pt-2 border-t border-white/15 space-y-1 text-[10.5px] text-[#DCE5DD]">
-              <div>Next 24 Hours</div>
+              <div>{highRiskBasins.length} High-Risk Basins</div>
               <div className="text-white font-medium leading-snug">
-                Heavy Rainfall
-                <span className="block font-mono text-[10.5px] text-[#E8F0E7] mt-0.5">
-                  80–120 mm
+                {topBasin ? topBasin.name : 'National Coverage'}
+                <span className="block font-mono text-[10px] text-[#E8F0E7] mt-0.5">
+                  {sosRequests.length} SOS · 726 districts
                 </span>
               </div>
-              <div className="pt-1 text-[10px] text-[#A8B9A0]">Demonstration data</div>
+              <div className="pt-1 text-[10px] text-[#A8B9A0]">Real India GeoJSON</div>
             </div>
           </div>
 
@@ -198,7 +279,7 @@ export const HeroLiveMapCard: React.FC = () => {
             onClick={() => setActiveModule('map')}
             className="w-full py-1.5 px-3 rounded-full bg-[#F0EDE5] hover:bg-white text-[#183D32] text-[11.5px] font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
           >
-            <span>View Map</span>
+            <span>Open Full Map</span>
             <ArrowRight className="w-3 h-3" />
           </button>
         </div>

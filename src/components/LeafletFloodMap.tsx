@@ -33,8 +33,8 @@ const TILE_URLS: Record<MapBaseLayer, { url: string; attribution: string }> = {
     attribution: 'Tiles &copy; Esri',
   },
   minimal: {
-    url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; Esri',
   },
 };
 

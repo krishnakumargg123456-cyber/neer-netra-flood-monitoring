@@ -4,8 +4,6 @@ import {
   LocateFixed,
   ShieldCheck,
   AlertTriangle,
-  Navigation,
-  MapPin,
   Layers,
   Mountain,
   ArrowRight,

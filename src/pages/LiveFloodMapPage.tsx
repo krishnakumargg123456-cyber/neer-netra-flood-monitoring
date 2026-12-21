@@ -27,8 +27,10 @@ import {
 import { usePlatform } from '../context/PlatformContext';
 import {
   IndiaGISMap,
+  type DistrictIndexEntry,
   type MapClickPayload,
   type MapFlyTarget,
+  type StateIndexEntry,
 } from '../components/IndiaGISMap';
 import {
   AUTHORITATIVE_DATA_SOURCES,
@@ -77,13 +79,14 @@ const LAYER_OPTIONS: { id: GISLayerMode; num: string; label: string }[] = [
 const FORECAST_WINDOWS: ForecastWindowHours[] = [1, 6, 12, 24, 48, 72];
 
 const EXAMPLE_SEARCHES = [
+  'Assam',
+  'Uttar Pradesh',
   'Patna, Bihar',
-  'Supaul, Bihar',
-  'Darbhanga, Bihar',
-  'Muzaffarpur, Bihar',
+  'Guwahati, Assam',
+  'Cuttack, Odisha',
   'Kosi River',
-  'Ganga River',
-  'Brahmaputra Basin',
+  'Brahmaputra',
+  'Wayanad, Kerala',
 ];
 
 const PROVENANCE_STYLES: Record<DataProvenance, { label: string; cls: string }> = {
@@ -128,12 +131,14 @@ interface BiharDistrictRow {
 }
 
 type LocalSearchMatch =
+  | { kind: 'state'; key: string; label: string; sub: string; state: StateIndexEntry }
+  | { kind: 'district'; key: string; label: string; sub: string; district: DistrictIndexEntry }
   | { kind: 'basin'; key: string; label: string; sub: string; basin: ConfigurableBasinRegion }
   | { kind: 'river'; key: string; label: string; sub: string; riverName: string; basinName: string; source: string }
   | { kind: 'station'; key: string; label: string; sub: string; station: MonitoringStation };
 
 type PanelMode = 'location' | 'river' | 'sos' | 'shelter' | 'team';
-type LowerTab = 'basins' | 'districts' | 'stations' | 'sources';
+type LowerTab = 'states' | 'districts' | 'basins' | 'stations' | 'sources';
 
 function maskPhoneForCitizen(phone: string): string {
   const digits = phone.replace(/\D/g, '');
@@ -162,6 +167,7 @@ export const LiveFloodMapPage: React.FC = () => {
   const {
     setActiveModule,
     basins,
+    alerts,
     sosRequests,
     rescueTeams,
     role,
@@ -171,16 +177,20 @@ export const LiveFloodMapPage: React.FC = () => {
   } = usePlatform();
 
   const canViewSensitiveSOS = role === 'Responder' || role === 'Authority' || role === 'Admin';
+  const activeFloodAlerts = useMemo(
+    () => alerts.filter((a) => a.status === 'Active'),
+    [alerts]
+  );
 
-  const [layerMode, setLayerMode] = useState<GISLayerMode>('standard');
+  const [layerMode, setLayerMode] = useState<GISLayerMode>('satellite');
   const [forecastWindow, setForecastWindow] = useState<ForecastWindowHours>(24);
   const [showRivers, setShowRivers] = useState(true);
   const [showRiskOverlay, setShowRiskOverlay] = useState(true);
   const [showBiharDistricts, setShowBiharDistricts] = useState(true);
-  const [showAllDistricts, setShowAllDistricts] = useState(false);
+  const [showAllDistricts, setShowAllDistricts] = useState(true);
   const [showStations, setShowStations] = useState(true);
-  const [showEmergency, setShowEmergency] = useState(false);
-  const [showRescue, setShowRescue] = useState(false);
+  const [showEmergency, setShowEmergency] = useState(true);
+  const [showRescue, setShowRescue] = useState(true);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<NominatimResult[]>([]);
@@ -189,11 +199,13 @@ export const LiveFloodMapPage: React.FC = () => {
   const [searchOpen, setSearchOpen] = useState(false);
 
   const [rivers, setRivers] = useState<RiverGeoFeature[]>([]);
+  const [statesIndex, setStatesIndex] = useState<StateIndexEntry[]>([]);
+  const [allDistrictsIndex, setAllDistrictsIndex] = useState<DistrictIndexEntry[]>([]);
   const [biharDistricts, setBiharDistricts] = useState<BiharDistrictRow[]>([]);
   const [districtFilter, setDistrictFilter] = useState('');
   const [districtRiskFilter, setDistrictRiskFilter] = useState<'All' | FloodRiskCategory>('All');
   const [districtBasinFilter, setDistrictBasinFilter] = useState<string>('All');
-  const [selectedStateScope, setSelectedStateScope] = useState<'Bihar'>('Bihar');
+  const [selectedStateScope, setSelectedStateScope] = useState<string>('All');
 
   const [highlightedBasin, setHighlightedBasin] = useState<ConfigurableBasinRegion | null>(null);
   const [flyTarget, setFlyTarget] = useState<MapFlyTarget | null>(null);
@@ -209,7 +221,7 @@ export const LiveFloodMapPage: React.FC = () => {
   const [mapCenter, setMapCenter] = useState<{ lat: number; lng: number }>({ lat: 22.8, lng: 82.5 });
   const [radarStatus, setRadarStatus] = useState<string | null>(null);
   const [lastDataUpdate, setLastDataUpdate] = useState<string>(() => formatISTTime());
-  const [lowerTab, setLowerTab] = useState<LowerTab>('basins');
+  const [lowerTab, setLowerTab] = useState<LowerTab>('states');
 
   const nonceRef = useRef(1);
   const searchAbortRef = useRef<AbortController | null>(null);
@@ -222,11 +234,38 @@ export const LiveFloodMapPage: React.FC = () => {
     []
   );
 
-  // Instant local search matches across 12 basins, Natural Earth rivers, and monitoring stations
+  // Instant local search matches across 36 States/UTs, 726 Districts, 12 Basins, 43 Rivers, and Monitoring Stations
   const localMatches = useMemo<LocalSearchMatch[]>(() => {
     const q = searchQuery.trim().toLowerCase();
     if (q.length < 2) return [];
     const items: LocalSearchMatch[] = [];
+
+    for (const st of statesIndex) {
+      if (st.name.toLowerCase().includes(q)) {
+        items.push({
+          kind: 'state',
+          key: `state-${st.name}`,
+          label: st.name,
+          sub: `State / UT · ${st.districtCount} Districts · ${st.riskCategory} Risk (Ref)`,
+          state: st,
+        });
+      }
+    }
+
+    for (const d of allDistrictsIndex) {
+      if (
+        d.name.toLowerCase().includes(q) ||
+        `${d.name}, ${d.state}`.toLowerCase().includes(q)
+      ) {
+        items.push({
+          kind: 'district',
+          key: `dist-${d.state}-${d.name}`,
+          label: `${d.name}, ${d.state}`,
+          sub: `District · ${d.riskCategory} Flood Risk (Ref)`,
+          district: d,
+        });
+      }
+    }
 
     for (const b of CONFIGURABLE_MONITORING_BASINS) {
       if (
@@ -278,8 +317,8 @@ export const LiveFloodMapPage: React.FC = () => {
       }
     }
 
-    return items.slice(0, 6);
-  }, [searchQuery, rivers]);
+    return items.slice(0, 10);
+  }, [searchQuery, rivers, statesIndex, allDistrictsIndex]);
 
   // Debounced live OpenStreetMap Nominatim search
   useEffect(() => {
@@ -497,10 +536,48 @@ export const LiveFloodMapPage: React.FC = () => {
     });
   };
 
+  const handleSelectState = useCallback(
+    (st: StateIndexEntry) => {
+      setShowAllDistricts(true);
+      setSelectedStateScope(st.name);
+      if (st.name === 'Bihar') setShowBiharDistricts(true);
+      flyTo(st.lat, st.lng, 6.8, st.bbox);
+      inspectLocation({
+        lat: st.lat,
+        lng: st.lng,
+        hintName: `${st.name} (${st.districtCount} Districts)`,
+        hintState: st.name,
+        fromGeoJsonBoundary: true,
+      });
+    },
+    [flyTo, inspectLocation]
+  );
+
+  const handleSelectIndiaDistrict = useCallback(
+    (d: DistrictIndexEntry) => {
+      setShowAllDistricts(true);
+      if (d.state === 'Bihar') setShowBiharDistricts(true);
+      flyTo(d.lat, d.lng, 9.2, d.bbox);
+      inspectLocation({
+        lat: d.lat,
+        lng: d.lng,
+        hintName: `${d.name} District`,
+        hintState: d.state,
+        hintDistrict: d.name,
+        fromGeoJsonBoundary: true,
+      });
+    },
+    [flyTo, inspectLocation]
+  );
+
   const handleSelectLocalMatch = (match: LocalSearchMatch) => {
     setSearchOpen(false);
     setSearchQuery(match.label);
-    if (match.kind === 'basin') {
+    if (match.kind === 'state') {
+      handleSelectState(match.state);
+    } else if (match.kind === 'district') {
+      handleSelectIndiaDistrict(match.district);
+    } else if (match.kind === 'basin') {
       handleSelectBasin(match.basin);
     } else if (match.kind === 'river') {
       setShowRivers(true);
@@ -721,32 +798,28 @@ export const LiveFloodMapPage: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
-  // Filtered Bihar 38 Districts Explorer
-  const filteredBiharDistricts = useMemo(() => {
+  // Filtered All-India 726 Districts Explorer (defaults to Bihar/All depending on State/UT dropdown)
+  const filteredIndiaDistricts = useMemo(() => {
     const q = districtFilter.trim().toLowerCase();
-    return biharDistricts.filter((d) => {
-      const ref = BIHAR_DISTRICT_RISK_REF[d.name];
-      const matchesQ = !q || d.name.toLowerCase().includes(q);
-      const matchesRisk = districtRiskFilter === 'All' || ref?.category === districtRiskFilter;
+    return allDistrictsIndex.filter((d) => {
+      const matchesState = selectedStateScope === 'All' || d.state === selectedStateScope;
+      const matchesQ =
+        !q || d.name.toLowerCase().includes(q) || d.state.toLowerCase().includes(q);
+      const matchesRisk = districtRiskFilter === 'All' || d.riskCategory === districtRiskFilter;
+      const biharRef = d.state === 'Bihar' ? BIHAR_DISTRICT_RISK_REF[d.name] : undefined;
       const matchesBasin =
         districtBasinFilter === 'All' ||
-        (ref?.basinNote || '').toLowerCase().includes(districtBasinFilter.toLowerCase());
-      return matchesQ && matchesRisk && matchesBasin;
+        (biharRef?.basinNote || '').toLowerCase().includes(districtBasinFilter.toLowerCase()) ||
+        (d.state !== 'Bihar' &&
+          CONFIGURABLE_MONITORING_BASINS.some(
+            (b) =>
+              b.name.toLowerCase().includes(districtBasinFilter.toLowerCase()) &&
+              (b.states.toLowerCase().includes(d.state.toLowerCase()) ||
+                b.monitoredDistricts.some((md) => md.toLowerCase() === d.name.toLowerCase()))
+          ));
+      return matchesState && matchesQ && matchesRisk && matchesBasin;
     });
-  }, [biharDistricts, districtFilter, districtRiskFilter, districtBasinFilter]);
-
-  const handleSelectBiharDistrict = (d: BiharDistrictRow) => {
-    setShowBiharDistricts(true);
-    flyTo(d.lat, d.lng, 9.3, d.bbox);
-    inspectLocation({
-      lat: d.lat,
-      lng: d.lng,
-      hintName: `${d.name} District`,
-      hintState: 'Bihar',
-      hintDistrict: d.name,
-      fromGeoJsonBoundary: true,
-    });
-  };
+  }, [allDistrictsIndex, selectedStateScope, districtFilter, districtRiskFilter, districtBasinFilter]);
 
   const weatherStatusLabel =
     selectedLocation?.weatherStatus === 'loaded'
@@ -820,9 +893,9 @@ export const LiveFloodMapPage: React.FC = () => {
         {/* Honest System Status Strip */}
         <div className="pt-3 border-t border-[#ECEEE8] dark:border-[#24362D] grid grid-cols-2 md:grid-cols-4 gap-2.5 text-xs">
           <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#FAFAF7] dark:bg-[#101915] border border-[#E7E8E1] dark:border-[#24362D]">
-            <span className="text-[#525B54] dark:text-[#A8B9A0] font-medium">GIS MAP</span>
+            <span className="text-[#525B54] dark:text-[#A8B9A0] font-medium">ALL INDIA GIS</span>
             <span className="inline-flex items-center gap-1 font-bold text-[10.5px] text-[#166534] dark:text-[#86EFAC]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A]" /> CONNECTED
+              <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A]" /> {statesIndex.length || 36}S / {allDistrictsIndex.length || 726}D
             </span>
           </div>
           <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#FAFAF7] dark:bg-[#101915] border border-[#E7E8E1] dark:border-[#24362D]">
@@ -832,9 +905,9 @@ export const LiveFloodMapPage: React.FC = () => {
             </span>
           </div>
           <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#FAFAF7] dark:bg-[#101915] border border-[#E7E8E1] dark:border-[#24362D]">
-            <span className="text-[#525B54] dark:text-[#A8B9A0] font-medium">FLOOD GAUGES</span>
-            <span className="inline-flex items-center gap-1 font-bold text-[10.5px] text-[#4B5563] dark:text-[#D1D5DB]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#9CA3AF]" /> PENDING CWC
+            <span className="text-[#525B54] dark:text-[#A8B9A0] font-medium">FLOOD ALERTS</span>
+            <span className="inline-flex items-center gap-1 font-bold text-[10.5px] text-[#991B1B] dark:text-[#FCA5A5]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#DC2626]" /> {activeFloodAlerts.length} ACTIVE · {sosRequests.length} SOS
             </span>
           </div>
           <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#FAFAF7] dark:bg-[#101915] border border-[#E7E8E1] dark:border-[#24362D]">
@@ -885,7 +958,7 @@ export const LiveFloodMapPage: React.FC = () => {
                 {localMatches.length > 0 && (
                   <div className="border-b border-[#E7E8E1] dark:border-[#24362D]">
                     <div className="px-4 py-1.5 bg-[#F7F6F1] dark:bg-[#121D18] text-[10px] font-bold uppercase tracking-wider text-[#525B54] dark:text-[#A8B9A0]">
-                      River Basins, Rivers &amp; Monitoring Stations
+                      States, Districts, Basins, Rivers &amp; Stations (Local GIS)
                     </div>
                     {localMatches.map((m) => (
                       <button
@@ -898,6 +971,8 @@ export const LiveFloodMapPage: React.FC = () => {
                           <Waves className="w-4 h-4 text-[#0E7490] shrink-0 mt-0.5" />
                         ) : m.kind === 'station' ? (
                           <Radio className="w-4 h-4 text-[#4B5563] shrink-0 mt-0.5" />
+                        ) : m.kind === 'state' || m.kind === 'district' ? (
+                          <MapPin className="w-4 h-4 text-[#397B58] shrink-0 mt-0.5" />
                         ) : (
                           <Compass className="w-4 h-4 text-[#183D32] shrink-0 mt-0.5" />
                         )}
@@ -952,25 +1027,50 @@ export const LiveFloodMapPage: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <select
+              aria-label="Jump to State or Union Territory"
+              value={selectedStateScope}
+              onChange={(e) => {
+                const val = e.target.value;
+                setSelectedStateScope(val);
+                if (val === 'All') {
+                  setHighlightedBasin(null);
+                  flyTo(22.8, 82.5, 4.3);
+                  return;
+                }
+                const found = statesIndex.find((s) => s.name === val);
+                if (found) handleSelectState(found);
+              }}
+              className="px-2.5 py-2 text-xs font-medium rounded-lg border border-[#DCDAD0] dark:border-[#2A3F34] bg-[#FAFAF7] dark:bg-[#101915] text-[#183D32] dark:text-[#EEF2EE] cursor-pointer max-w-[190px]"
+            >
+              <option value="All">Jump to State / UT (36)</option>
+              {statesIndex.map((s) => (
+                <option key={s.name} value={s.name}>
+                  {s.name} ({s.districtCount})
+                </option>
+              ))}
+            </select>
             <button
               type="button"
               onClick={() => {
                 setHighlightedBasin(null);
+                setSelectedStateScope('All');
                 flyTo(22.8, 82.5, 4.3);
               }}
-              className="px-3 py-2 text-xs font-medium rounded-lg border border-[#DCDAD0] dark:border-[#2A3F34] bg-[#FAFAF7] dark:bg-[#101915] text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#E8F0E7] dark:hover:bg-[#1F352A] cursor-pointer"
+              className="px-3 py-2 text-xs font-semibold rounded-lg bg-[#183D32] hover:bg-[#112D24] text-white cursor-pointer"
             >
-              India View
+              All India (36 / 726)
             </button>
             <button
               type="button"
               onClick={() => {
                 setShowBiharDistricts(true);
+                setSelectedStateScope('Bihar');
                 flyTo(25.8, 85.8, 7.2, [83.32, 24.28, 88.29, 27.52]);
               }}
-              className="px-3 py-2 text-xs font-semibold rounded-lg bg-[#183D32] hover:bg-[#112D24] text-white cursor-pointer"
+              className="px-3 py-2 text-xs font-medium rounded-lg border border-[#DCDAD0] dark:border-[#2A3F34] bg-[#FAFAF7] dark:bg-[#101915] text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#E8F0E7] dark:hover:bg-[#1F352A] cursor-pointer"
             >
-              Bihar (38 Districts)
+              Bihar (38)
             </button>
           </div>
         </div>
@@ -1023,31 +1123,31 @@ export const LiveFloodMapPage: React.FC = () => {
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#242824] dark:text-[#DCE5DD]">
               <label className="flex items-center gap-1.5 cursor-pointer select-none">
                 <input type="checkbox" checked={showRivers} onChange={(e) => setShowRivers(e.target.checked)} className="accent-[#183D32]" />
-                Rivers
-              </label>
-              <label className="flex items-center gap-1.5 cursor-pointer select-none">
-                <input type="checkbox" checked={showBiharDistricts} onChange={(e) => setShowBiharDistricts(e.target.checked)} className="accent-[#183D32]" />
-                Bihar 38
+                Rivers ({rivers.length || 43})
               </label>
               <label className="flex items-center gap-1.5 cursor-pointer select-none">
                 <input type="checkbox" checked={showAllDistricts} onChange={(e) => setShowAllDistricts(e.target.checked)} className="accent-[#183D32]" />
-                India 726
+                All Districts ({allDistrictsIndex.length || 726})
+              </label>
+              <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                <input type="checkbox" checked={showBiharDistricts} onChange={(e) => setShowBiharDistricts(e.target.checked)} className="accent-[#183D32]" />
+                Bihar Detail (38)
               </label>
               <label className="flex items-center gap-1.5 cursor-pointer select-none">
                 <input type="checkbox" checked={showRiskOverlay} onChange={(e) => setShowRiskOverlay(e.target.checked)} className="accent-[#183D32]" />
-                Risk Ref
+                Flood Risk Overlay
               </label>
               <label className="flex items-center gap-1.5 cursor-pointer select-none">
                 <input type="checkbox" checked={showStations} onChange={(e) => setShowStations(e.target.checked)} className="accent-[#183D32]" />
-                Stations
+                Gauge Sites ({VERIFIED_MONITORING_STATIONS.length})
               </label>
               <label className="flex items-center gap-1.5 cursor-pointer select-none">
                 <input type="checkbox" checked={showEmergency} onChange={(e) => setShowEmergency(e.target.checked)} className="accent-[#C62828]" />
-                Emergency (SOS/Shelters)
+                SOS &amp; Shelters ({sosRequests.length + INITIAL_SHELTERS.length})
               </label>
               <label className="flex items-center gap-1.5 cursor-pointer select-none">
                 <input type="checkbox" checked={showRescue} onChange={(e) => setShowRescue(e.target.checked)} className="accent-[#0E7490]" />
-                Rescue Teams
+                Rescue ({rescueTeams.length})
               </label>
             </div>
 
@@ -1096,6 +1196,48 @@ export const LiveFloodMapPage: React.FC = () => {
             <span>Live water-level data unavailable. Monitoring station integration pending (Central Water Commission feed).</span>
           </div>
         )}
+        {/* Active Website Flood Alerts Quick Strip */}
+        {activeFloodAlerts.length > 0 && (
+          <div className="pt-2.5 border-t border-[#ECEEE8] dark:border-[#24362D] flex items-center gap-2 overflow-x-auto">
+            <span className="inline-flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-wide text-[#991B1B] dark:text-[#FCA5A5] shrink-0">
+              <AlertTriangle className="w-3.5 h-3.5" />
+              Active Alerts:
+            </span>
+            {activeFloodAlerts.slice(0, 5).map((al) => {
+              const targetBasin = basins.find((b) => b.id === al.basinId);
+              return (
+                <button
+                  key={al.id}
+                  type="button"
+                  onClick={() => {
+                    if (targetBasin) {
+                      flyTo(targetBasin.coordinates[0], targetBasin.coordinates[1], 8.0);
+                      inspectLocation({
+                        lat: targetBasin.coordinates[0],
+                        lng: targetBasin.coordinates[1],
+                        hintName: `${targetBasin.name} — ${al.location}`,
+                        hintState: targetBasin.state,
+                        hintDistrict: targetBasin.district.split('&')[0]?.trim(),
+                      });
+                    } else {
+                      setActiveModule('alerts');
+                    }
+                  }}
+                  className="px-2.5 py-1 rounded-full bg-[#FEF2F2] dark:bg-[#3B1919] hover:bg-[#FEE2E2] dark:hover:bg-[#4D2222] border border-[#FECACA] dark:border-[#5C2929] text-[11px] font-medium text-[#991B1B] dark:text-[#FCA5A5] whitespace-nowrap cursor-pointer shrink-0"
+                >
+                  {al.category === 'Emergency' ? '● ' : ''}{al.location}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setActiveModule('alerts')}
+              className="ml-auto text-[11px] font-semibold text-[#183D32] dark:text-[#A8D1B5] hover:underline whitespace-nowrap cursor-pointer shrink-0"
+            >
+              View All Alerts →
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 3. Main Operational Split: MapLibre GIS Map + Compact Information Sidebar */}
@@ -1110,15 +1252,19 @@ export const LiveFloodMapPage: React.FC = () => {
             showStations={showStations}
             showEmergency={showEmergency}
             showRescue={showRescue}
+            basins={basins}
             sosRequests={sosRequests}
             rescueTeams={rescueTeams}
             shelters={INITIAL_SHELTERS}
             highlightedBasin={highlightedBasin}
             flyTarget={flyTarget}
             selectedPoint={selectedPoint}
+            selectedStateName={selectedLocation?.state !== 'Unavailable' ? selectedLocation?.state : null}
             selectedDistrictName={selectedLocation?.district !== 'Unavailable' ? selectedLocation?.district : null}
             selectedRiverName={panelMode === 'river' ? selectedRiver?.name || null : null}
             onRiversLoaded={setRivers}
+            onStatesIndexLoaded={setStatesIndex}
+            onAllDistrictsIndexLoaded={setAllDistrictsIndex}
             onBiharDistrictListLoaded={setBiharDistricts}
             onSelectLocation={(p) => inspectLocation(p)}
             onSelectRiver={handleSelectRiver}
@@ -1135,7 +1281,7 @@ export const LiveFloodMapPage: React.FC = () => {
           <div className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl px-4 py-3 text-[11px] space-y-2.5 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-[#374151] dark:text-[#C5D1C7]">
               <span>
-                <strong className="text-[#183D32] dark:text-[#EEF2EE]">Map Engine:</strong> MapLibre GL JS
+                <strong className="text-[#183D32] dark:text-[#EEF2EE]">Map Engine:</strong> Leaflet Satellite GIS (Canvas)
               </span>
               <span>
                 <strong className="text-[#183D32] dark:text-[#EEF2EE]">Geographical Data:</strong> OpenStreetMap
@@ -1658,15 +1804,16 @@ export const LiveFloodMapPage: React.FC = () => {
         </aside>
       </div>
 
-      {/* 4. Lower Tabbed Explorer: 12 River Basins | District Intelligence | Water Level Stations | Data Sources */}
+      {/* 4. Lower Tabbed Explorer: All States & UTs | All Districts (726) | River Basins | Water Level Stations | Data Sources */}
       <section className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl overflow-hidden shadow-xs">
         <div className="px-4 sm:px-5 pt-3 border-b border-[#E7E8E1] dark:border-[#24362D] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-1 overflow-x-auto">
             {(
               [
+                { id: 'states', label: `States & UTs (${statesIndex.length || 36})` },
+                { id: 'districts', label: `All Districts (${allDistrictsIndex.length || 726})` },
                 { id: 'basins', label: 'River Basins (12)' },
-                { id: 'districts', label: `District Intelligence (${biharDistricts.length || 38} Bihar)` },
-                { id: 'stations', label: `Water Level Stations (${VERIFIED_MONITORING_STATIONS.length})` },
+                { id: 'stations', label: `Gauge Sites (${VERIFIED_MONITORING_STATIONS.length})` },
                 { id: 'sources', label: `Data Sources (${AUTHORITATIVE_DATA_SOURCES.length})` },
               ] as { id: LowerTab; label: string }[]
             ).map((t) => (
@@ -1694,6 +1841,53 @@ export const LiveFloodMapPage: React.FC = () => {
             </button>
           )}
         </div>
+
+        {/* Tab 0: All 36 Indian States & Union Territories */}
+        {lowerTab === 'states' && (
+          <div className="p-5 space-y-3">
+            <p className="text-xs text-[#525B54] dark:text-[#A8B9A0]">
+              Click any of India&apos;s <strong className="text-[#183D32] dark:text-[#EEF2EE]">28 States &amp; 8 Union Territories</strong> to zoom to its real boundary, inspect live Open-Meteo rainfall, and view all of its districts.
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+              {statesIndex.map((st) => {
+                const riskKey = (st.riskCategory as FloodRiskCategory) in FLOOD_RISK_PALETTE
+                  ? (st.riskCategory as FloodRiskCategory)
+                  : 'Insufficient';
+                const active = selectedLocation?.state?.toLowerCase() === st.name.toLowerCase();
+                return (
+                  <button
+                    key={st.name}
+                    type="button"
+                    onClick={() => {
+                      handleSelectState(st);
+                      setLowerTab('districts');
+                    }}
+                    className={`text-left px-3 py-2.5 rounded-lg border text-xs transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#183D32] text-white border-[#183D32]'
+                        : 'bg-[#FAFAF7] dark:bg-[#101915] hover:bg-[#E8F0E7] dark:hover:bg-[#1F352A] border-[#E7E8E1] dark:border-[#24362D]'
+                    }`}
+                  >
+                    <div className="font-semibold truncate">{st.name}</div>
+                    <div className="flex items-center justify-between gap-1 mt-1 text-[10px] opacity-85">
+                      <span className="inline-flex items-center gap-1">
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: FLOOD_RISK_PALETTE[riskKey].fill }}
+                        />
+                        {st.riskCategory}
+                      </span>
+                      <span className="font-mono">{st.districtCount} dist</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            {statesIndex.length === 0 && (
+              <p className="text-xs text-[#525B54] py-4 text-center">Loading all 36 Indian States &amp; UTs…</p>
+            )}
+          </div>
+        )}
 
         {/* Tab 1: Configurable 12 River Basin Explorer */}
         {lowerTab === 'basins' && (
@@ -1740,21 +1934,33 @@ export const LiveFloodMapPage: React.FC = () => {
           </div>
         )}
 
-        {/* Tab 2: District-wise Flood Intelligence (All 38 Bihar Districts + filters) */}
+        {/* Tab 2: All-India District-wise Flood Intelligence (All 726 Districts across 36 States & UTs) */}
         {lowerTab === 'districts' && (
           <div className="p-5 space-y-4">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <p className="text-xs text-[#525B54] dark:text-[#A8B9A0]">
-                Detailed district intelligence bundled for all 38 Bihar districts. Enable <strong className="text-[#183D32] dark:text-[#EEF2EE]">India 726</strong> above to view national district boundaries on the map.
+                Showing <strong className="text-[#183D32] dark:text-[#EEF2EE]">{filteredIndiaDistricts.length}</strong> of <strong className="text-[#183D32] dark:text-[#EEF2EE]">{allDistrictsIndex.length || 726}</strong> districts across all 36 States &amp; UTs. Bihar ({biharDistricts.length || 38}) includes high-detail basin profiles.
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   value={selectedStateScope}
-                  onChange={() => setSelectedStateScope('Bihar')}
-                  aria-label="State scope"
-                  className="px-2.5 py-1.5 text-xs rounded-lg bg-[#FAFAF7] dark:bg-[#101915] border border-[#DCDAD0] dark:border-[#2A3F34]"
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setSelectedStateScope(val);
+                    if (val !== 'All') {
+                      const found = statesIndex.find((s) => s.name === val);
+                      if (found) handleSelectState(found);
+                    }
+                  }}
+                  aria-label="Filter by State or UT"
+                  className="px-2.5 py-1.5 text-xs rounded-lg bg-[#FAFAF7] dark:bg-[#101915] border border-[#DCDAD0] dark:border-[#2A3F34] max-w-[200px]"
                 >
-                  <option value="Bihar">Bihar (38 Districts)</option>
+                  <option value="All">All India ({allDistrictsIndex.length || 726} Districts)</option>
+                  {statesIndex.map((s) => (
+                    <option key={s.name} value={s.name}>
+                      {s.name} ({s.districtCount})
+                    </option>
+                  ))}
                 </select>
                 <select
                   value={districtRiskFilter}
@@ -1774,33 +1980,42 @@ export const LiveFloodMapPage: React.FC = () => {
                   className="px-2.5 py-1.5 text-xs rounded-lg bg-[#FAFAF7] dark:bg-[#101915] border border-[#DCDAD0] dark:border-[#2A3F34]"
                 >
                   <option value="All">All Basins</option>
+                  <option value="Ganga">Ganga</option>
+                  <option value="Brahmaputra">Brahmaputra</option>
                   <option value="Kosi">Kosi</option>
                   <option value="Gandak">Gandak</option>
-                  <option value="Ganga">Ganga</option>
-                  <option value="Bagmati">Bagmati</option>
-                  <option value="Mahananda">Mahananda</option>
+                  <option value="Yamuna">Yamuna</option>
                   <option value="Ghaghara">Ghaghara</option>
                   <option value="Son">Son</option>
+                  <option value="Mahananda">Mahananda</option>
+                  <option value="Godavari">Godavari</option>
+                  <option value="Krishna">Krishna</option>
+                  <option value="Narmada">Narmada</option>
+                  <option value="Damodar">Damodar</option>
                 </select>
                 <input
                   type="text"
                   value={districtFilter}
                   onChange={(e) => setDistrictFilter(e.target.value)}
-                  placeholder="Search district…"
-                  className="px-3 py-1.5 text-xs rounded-lg bg-[#FAFAF7] dark:bg-[#101915] border border-[#DCDAD0] dark:border-[#2A3F34] w-40"
+                  placeholder="Search district or state…"
+                  className="px-3 py-1.5 text-xs rounded-lg bg-[#FAFAF7] dark:bg-[#101915] border border-[#DCDAD0] dark:border-[#2A3F34] w-44"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
-              {filteredBiharDistricts.map((d) => {
-                const risk = getHistoricalRisk('Bihar', d.name);
-                const active = selectedLocation?.district?.toLowerCase() === d.name.toLowerCase();
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2 max-h-[380px] overflow-y-auto pr-1">
+              {filteredIndiaDistricts.slice(0, 240).map((d) => {
+                const riskKey = (d.riskCategory as FloodRiskCategory) in FLOOD_RISK_PALETTE
+                  ? (d.riskCategory as FloodRiskCategory)
+                  : 'Insufficient';
+                const active =
+                  selectedLocation?.district?.toLowerCase() === d.name.toLowerCase() &&
+                  selectedLocation?.state?.toLowerCase() === d.state.toLowerCase();
                 return (
                   <button
-                    key={d.name}
+                    key={`${d.state}-${d.dtCode || d.name}`}
                     type="button"
-                    onClick={() => handleSelectBiharDistrict(d)}
+                    onClick={() => handleSelectIndiaDistrict(d)}
                     className={`text-left px-3 py-2 rounded-lg border text-xs transition-colors cursor-pointer ${
                       active
                         ? 'bg-[#183D32] text-white border-[#183D32]'
@@ -1808,19 +2023,27 @@ export const LiveFloodMapPage: React.FC = () => {
                     }`}
                   >
                     <div className="font-semibold truncate">{d.name}</div>
+                    <div className={`text-[9.5px] truncate ${active ? 'text-white/80' : 'text-[#6B746D]'}`}>
+                      {d.state}
+                    </div>
                     <div className="flex items-center gap-1.5 mt-0.5 text-[10px] opacity-85">
                       <span
                         className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: FLOOD_RISK_PALETTE[risk.category].fill }}
+                        style={{ backgroundColor: FLOOD_RISK_PALETTE[riskKey].fill }}
                       />
-                      <span>{risk.category} Ref</span>
+                      <span>{d.riskCategory} Ref</span>
                     </div>
                   </button>
                 );
               })}
             </div>
-            {filteredBiharDistricts.length === 0 && (
-              <p className="text-xs text-[#525B54] py-4 text-center">No Bihar districts match your current filters.</p>
+            {filteredIndiaDistricts.length > 240 && (
+              <p className="text-[11px] text-[#525B54] dark:text-[#A8B9A0] text-center">
+                Showing first 240 of {filteredIndiaDistricts.length} matching districts — select a State/UT or type to narrow down.
+              </p>
+            )}
+            {filteredIndiaDistricts.length === 0 && (
+              <p className="text-xs text-[#525B54] py-4 text-center">No districts match your current filters.</p>
             )}
           </div>
         )}

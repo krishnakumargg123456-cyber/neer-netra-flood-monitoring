@@ -85,10 +85,20 @@ export const CommunityUpdatesMap: React.FC<CommunityUpdatesMapProps> = ({
         sources: {
           'osm-base': {
             type: 'raster',
-            tiles: ['https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png'],
+            tiles: [
+              'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+            ],
             tileSize: 256,
-            maxzoom: 19,
-            attribution: '© OpenStreetMap contributors © CARTO',
+            maxzoom: 16,
+            attribution: 'Tiles © Esri — Esri, DeLorme, NAVTEQ',
+          },
+          'osm-ref': {
+            type: 'raster',
+            tiles: [
+              'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+            ],
+            tileSize: 256,
+            maxzoom: 16,
           },
           states: {
             type: 'geojson',
@@ -105,6 +115,12 @@ export const CommunityUpdatesMap: React.FC<CommunityUpdatesMapProps> = ({
         },
         layers: [
           { id: 'osm-base-layer', type: 'raster', source: 'osm-base' },
+          {
+            id: 'osm-ref-layer',
+            type: 'raster',
+            source: 'osm-ref',
+            paint: { 'raster-opacity': 0.85 },
+          },
           {
             id: 'states-line',
             type: 'line',
@@ -158,7 +174,9 @@ export const CommunityUpdatesMap: React.FC<CommunityUpdatesMapProps> = ({
 
     const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10 });
 
-    map.on('load', async () => {
+    let cancelled = false;
+    map.once('style.load', async () => {
+      if (cancelled) return;
       setReady(true);
       try {
         const [st, rv] = await Promise.all([
@@ -169,6 +187,7 @@ export const CommunityUpdatesMap: React.FC<CommunityUpdatesMapProps> = ({
             ? Promise.resolve(commRiversCache)
             : fetch('/data/india-rivers.geojson').then((r) => (r.ok ? r.json() : null)),
         ]);
+        if (cancelled) return;
         if (st && !commStatesCache) commStatesCache = st;
         if (rv && !commRiversCache) commRiversCache = rv;
         if (commStatesCache) {
@@ -214,6 +233,7 @@ export const CommunityUpdatesMap: React.FC<CommunityUpdatesMapProps> = ({
 
     mapRef.current = map;
     return () => {
+      cancelled = true;
       map.remove();
       mapRef.current = null;
     };

@@ -26,7 +26,6 @@ import {
   Users,
   Bell,
   MapPin,
-  Cpu,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import type { MeshMessage, ModuleId, SOSCategory } from '../types';

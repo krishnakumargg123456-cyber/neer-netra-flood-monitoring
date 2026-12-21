@@ -91,10 +91,20 @@ export const RescueOperationsMap: React.FC<RescueOperationsMapProps> = ({
         sources: {
           'osm-base': {
             type: 'raster',
-            tiles: ['https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png'],
+            tiles: [
+              'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+            ],
             tileSize: 256,
-            maxzoom: 19,
-            attribution: '© OpenStreetMap contributors © CARTO',
+            maxzoom: 16,
+            attribution: 'Tiles © Esri — Esri, DeLorme, NAVTEQ',
+          },
+          'osm-ref': {
+            type: 'raster',
+            tiles: [
+              'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+            ],
+            tileSize: 256,
+            maxzoom: 16,
           },
           'flood-states': {
             type: 'geojson',
@@ -130,6 +140,12 @@ export const RescueOperationsMap: React.FC<RescueOperationsMapProps> = ({
             id: 'osm-base-layer',
             type: 'raster',
             source: 'osm-base',
+          },
+          {
+            id: 'osm-ref-layer',
+            type: 'raster',
+            source: 'osm-ref',
+            paint: { 'raster-opacity': 0.85 },
           },
           {
             id: 'flood-areas-fill',
@@ -318,7 +334,7 @@ export const RescueOperationsMap: React.FC<RescueOperationsMapProps> = ({
       offset: 10,
     });
 
-    map.on('load', async () => {
+    map.once('style.load', async () => {
       setReady(true);
       try {
         const [stData, rvData] = await Promise.all([
