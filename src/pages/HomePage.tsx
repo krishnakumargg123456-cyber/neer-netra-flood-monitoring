@@ -1,0 +1,563 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  MapPin,
+  Bell,
+  Users,
+  Search,
+  Sun,
+  Moon,
+  ArrowRight,
+  Waves,
+  ShieldCheck,
+  Clock,
+  Menu,
+  Globe,
+  Cpu,
+  Handshake,
+  LogIn,
+} from 'lucide-react';
+import { usePlatform } from '../context/PlatformContext';
+import { PHOTO_ASSETS } from '../data/neernetraData';
+import { HeroLiveMapCard } from '../components/HeroLiveMapCard';
+import { UnifiedSidebar } from '../components/UnifiedSidebar';
+import { SafeImage } from '../components/ui/Shared';
+import type { ModuleId } from '../types';
+
+const FEATURE_DIRECTORY: { label: string; module: ModuleId; category: string }[] = [
+  { label: 'Live Flood Map', module: 'map', category: 'GIS' },
+  { label: 'AI Flood Prediction', module: 'prediction', category: 'Forecast' },
+  { label: 'Smart Alert Centre', module: 'alerts', category: 'Alerts' },
+  { label: 'Offline SOS Mesh Network', module: 'mesh', category: 'Offline BLE' },
+  { label: 'Emergency SOS', module: 'sos', category: 'Citizen' },
+  { label: 'Rescue Coordination', module: 'rescue', category: 'Operations' },
+  { label: 'NDRF Command Dashboard', module: 'ndrf', category: 'Command' },
+  { label: 'Safe Routing & Shelters', module: 'routing', category: 'Routes' },
+  { label: 'Sensor Detection Engine', module: 'sensors', category: 'Sensors' },
+  { label: 'Background Monitoring', module: 'monitoring', category: 'Android' },
+  { label: 'Community Updates', module: 'community', category: 'Reports' },
+  { label: 'Resources & Safety', module: 'resources', category: 'Preparedness' },
+  { label: 'Analytics & Reports', module: 'analytics', category: 'Reports' },
+  { label: 'Admin Panel', module: 'admin', category: 'Admin' },
+  { label: 'About & Future Roadmap', module: 'about', category: 'Mission' },
+];
+
+export const HomePage: React.FC = () => {
+  const {
+    setActiveModule,
+    setSelectedBasinId,
+    basins,
+    alerts,
+    theme,
+    toggleTheme,
+    currentUser,
+    setAuthModalOpen,
+  } = usePlatform();
+
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const unreadAlerts = alerts.filter((a) => a.status === 'Active');
+  const unreadCount = unreadAlerts.length;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+      if (e.key === 'Escape') {
+        setSearchFocused(false);
+        setNotifOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const searchResults = React.useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return { basins: basins.slice(0, 4), features: FEATURE_DIRECTORY.slice(0, 5) };
+    return {
+      basins: basins
+        .filter(
+          (b) =>
+            b.name.toLowerCase().includes(q) ||
+            b.state.toLowerCase().includes(q) ||
+            b.district.toLowerCase().includes(q)
+        )
+        .slice(0, 5),
+      features: FEATURE_DIRECTORY.filter(
+        (f) => f.label.toLowerCase().includes(q) || f.category.toLowerCase().includes(q)
+      ).slice(0, 5),
+    };
+  }, [searchQuery, basins]);
+
+  const solutions = [
+    {
+      title: 'AI Flood Prediction',
+      desc: '1–72 hour risk forecasts.',
+      cta: 'Learn More',
+      image: PHOTO_ASSETS.satelliteCard,
+      alt: 'Earth observation monitoring satellite orbiting above monsoon clouds',
+      target: 'prediction' as ModuleId,
+    },
+    {
+      title: 'Hyper-local Alerts',
+      desc: 'Instant alerts for your area.',
+      cta: 'Enable Alerts',
+      image: PHOTO_ASSETS.sirenCard,
+      alt: 'Outdoor emergency flood warning siren pole against bright daylight sky',
+      target: 'alerts' as ModuleId,
+    },
+    {
+      title: 'Offline SOS Network',
+      desc: 'Stay connected without internet.',
+      cta: 'Learn More',
+      image: PHOTO_ASSETS.commsTowerCard,
+      alt: 'Communication relay tower rising above green forest treetops',
+      target: 'mesh' as ModuleId,
+    },
+    {
+      title: 'Rescue Coordination',
+      desc: 'Dispatch & GPS trail tracking.',
+      cta: 'Track Rescue',
+      image: PHOTO_ASSETS.rescueBoat,
+      alt: 'Emergency disaster response rescue team navigating an inflatable boat',
+      target: 'rescue' as ModuleId,
+    },
+  ];
+
+  return (
+    <div className="min-h-screen flex bg-[#FAFAF7] dark:bg-[#101915] text-[#242824] dark:text-[#EEF2EE]">
+      {/* Fixed Left Sidebar (Desktop ~184px — unified across all pages) */}
+      <aside className="hidden lg:block fixed top-0 left-0 bottom-0 w-[184px] z-40">
+        <UnifiedSidebar />
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-[1000] lg:hidden flex">
+          <div className="w-[220px] h-full shadow-2xl">
+            <UnifiedSidebar
+              onNavigate={() => setMobileNavOpen(false)}
+              showCloseButton
+              onClose={() => setMobileNavOpen(false)}
+            />
+          </div>
+          <div
+            className="flex-1 bg-black/45"
+            onClick={() => setMobileNavOpen(false)}
+            aria-hidden="true"
+          />
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <main className="flex-1 lg:ml-[184px] min-w-0 flex flex-col">
+        {/* Hero Band with Full-Bleed Sunlit Indian River Landscape */}
+        <div className="relative overflow-hidden">
+          <img
+            src={PHOTO_ASSETS.heroRiver}
+            alt="Sunlit wide Indian river landscape with calm water, stone bridge, green banks, and misty hills at dawn"
+            referrerPolicy="no-referrer"
+            className="absolute inset-0 w-full h-full object-cover object-center"
+          />
+          {/* Left-to-right readability veil matching the sunlit airy reference aesthetic */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-r from-[#FAFAF7]/94 via-[#FAFAF7]/72 to-[#FAFAF7]/12 dark:from-[#0E1914]/95 dark:via-[#0E1914]/78 dark:to-[#0E1914]/28"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#FAFAF7] via-[#FAFAF7]/70 to-transparent dark:from-[#101915] dark:via-[#101915]/75"
+          />
+
+          <div className="relative z-20 max-w-[1380px] mx-auto px-4 sm:px-7 pt-3.5 pb-14 sm:pb-16">
+            {/* Top Horizontal Header */}
+            <header className="flex items-center justify-between gap-3 sm:gap-4 mb-5 sm:mb-7">
+              <div className="flex items-center gap-2.5 flex-1 min-w-0 max-w-[390px]">
+                <button
+                  type="button"
+                  onClick={() => setMobileNavOpen(true)}
+                  aria-label="Open navigation menu"
+                  className="lg:hidden p-2 rounded-full bg-white/92 dark:bg-[#16221C]/92 border border-[#E7E8E1] dark:border-[#24362D] text-[#183D32] dark:text-[#EEF2EE] shrink-0 cursor-pointer"
+                >
+                  <Menu className="w-5 h-5" />
+                </button>
+
+                {/* Global Search Bar with Ctrl+K */}
+                <div className="relative flex-1 min-w-0">
+                  <div className="flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/92 dark:bg-[#16221C]/92 backdrop-blur-sm border border-[#E7E8E1] dark:border-[#24362D] shadow-xs">
+                    <Search className="w-4 h-4 text-[#525B54] dark:text-[#A8B9A0] shrink-0" />
+                    <input
+                      ref={searchInputRef}
+                      type="text"
+                      value={searchQuery}
+                      onFocus={() => setSearchFocused(true)}
+                      onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search location, district or feature..."
+                      className="w-full bg-transparent text-xs sm:text-[13px] text-[#242824] dark:text-[#EEF2EE] placeholder:text-[#667068] dark:placeholder:text-[#8EA292] focus:outline-none min-w-0"
+                    />
+                    <span className="hidden sm:inline-block text-[10px] font-medium text-[#667068] dark:text-[#A8B9A0] border border-[#E0E1D9] dark:border-[#2A3F34] rounded px-1.5 py-0.5 whitespace-nowrap shrink-0">
+                      Ctrl + K
+                    </span>
+                  </div>
+
+                  {searchFocused && (
+                    <div className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl shadow-xl p-2 z-50 max-h-[320px] overflow-y-auto">
+                      {searchResults.basins.length > 0 && (
+                        <div className="mb-2">
+                          <div className="px-2.5 py-1 text-[10px] font-semibold text-[#525B54] dark:text-[#A8B9A0]">
+                            River Basins &amp; Districts
+                          </div>
+                          {searchResults.basins.map((b) => (
+                            <button
+                              key={b.id}
+                              type="button"
+                              onMouseDown={() => {
+                                setSelectedBasinId(b.id);
+                                setActiveModule('map');
+                              }}
+                              className="w-full px-2.5 py-1.5 rounded-lg text-left text-xs flex items-center justify-between hover:bg-[#F0EDE5] dark:hover:bg-[#22352B] cursor-pointer"
+                            >
+                              <span className="font-medium text-[#183D32] dark:text-[#EEF2EE]">
+                                {b.name} — {b.district}
+                              </span>
+                              <span className="text-[10.5px] text-[#525B54] dark:text-[#A8B9A0]">
+                                {b.riskLevel}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <div>
+                        <div className="px-2.5 py-1 text-[10px] font-semibold text-[#525B54] dark:text-[#A8B9A0]">
+                          Platform Modules
+                        </div>
+                        {searchResults.features.map((f) => (
+                          <button
+                            key={f.module}
+                            type="button"
+                            onMouseDown={() => setActiveModule(f.module)}
+                            className="w-full px-2.5 py-1.5 rounded-lg text-left text-xs flex items-center justify-between hover:bg-[#F0EDE5] dark:hover:bg-[#22352B] cursor-pointer"
+                          >
+                            <span className="text-[#242824] dark:text-[#EEF2EE]">{f.label}</span>
+                            <span className="text-[10px] text-[#525B54] dark:text-[#A8B9A0]">{f.category}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Right Controls */}
+              <div className="flex items-center gap-2 shrink-0">
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setNotifOpen((v) => !v)}
+                    aria-label="Open notifications"
+                    className="relative w-9 h-9 rounded-full bg-white/92 dark:bg-[#16221C]/92 border border-[#E7E8E1] dark:border-[#24362D] flex items-center justify-center text-[#242824] dark:text-[#EEF2EE] hover:bg-white dark:hover:bg-[#1F3128] transition-colors cursor-pointer"
+                  >
+                    <Bell className="w-4 h-4" />
+                    {unreadCount > 0 && (
+                      <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-[#DC2626] text-white text-[9.5px] font-bold flex items-center justify-center tabular-nums">
+                        {unreadCount}
+                      </span>
+                    )}
+                  </button>
+
+                  {notifOpen && (
+                    <div className="absolute right-0 mt-2 w-[300px] sm:w-[330px] bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl shadow-xl overflow-hidden z-50">
+                      <div className="px-4 py-3 border-b border-[#E7E8E1] dark:border-[#24362D] flex items-center justify-between">
+                        <span className="text-xs font-semibold text-[#183D32] dark:text-[#EEF2EE]">
+                          Demo Alerts ({unreadCount})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNotifOpen(false);
+                            setActiveModule('alerts');
+                          }}
+                          className="text-[11px] font-medium text-[#183D32] dark:text-[#A8B9A0] hover:underline cursor-pointer"
+                        >
+                          View all
+                        </button>
+                      </div>
+                      <div className="divide-y divide-[#E7E8E1] dark:divide-[#24362D] max-h-[260px] overflow-y-auto">
+                        {unreadAlerts.slice(0, 4).map((a) => (
+                          <button
+                            key={a.id}
+                            type="button"
+                            onClick={() => {
+                              setNotifOpen(false);
+                              setActiveModule('alerts');
+                            }}
+                            className="w-full text-left px-4 py-3 hover:bg-[#F5F4EE] dark:hover:bg-[#1F3128] cursor-pointer"
+                          >
+                            <div className="text-[11px] font-semibold text-[#B91C1C] dark:text-[#FCA5A5]">
+                              {a.category} · {a.location}
+                            </div>
+                            <div className="text-xs font-medium text-[#242824] dark:text-[#EEF2EE] mt-0.5 line-clamp-1">
+                              {a.title}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
+                  className="w-9 h-9 rounded-full bg-white/92 dark:bg-[#16221C]/92 border border-[#E7E8E1] dark:border-[#24362D] flex items-center justify-center text-[#242824] dark:text-[#EEF2EE] hover:bg-white dark:hover:bg-[#1F3128] transition-colors cursor-pointer"
+                >
+                  {theme === 'light' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setAuthModalOpen(true)}
+                  aria-label={currentUser ? `Account: ${currentUser.name}` : 'Sign in or create account'}
+                  title={currentUser ? `${currentUser.name} (${currentUser.role})` : 'Sign In / Create Account'}
+                  className={`h-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+                    currentUser
+                      ? 'w-9 bg-[#183D32] border-[#183D32] text-white text-[11px] font-bold shadow-sm'
+                      : 'w-9 sm:w-auto sm:px-3.5 sm:gap-1.5 bg-white/92 dark:bg-[#16221C]/92 border-[#E7E8E1] dark:border-[#24362D] text-[#183D32] dark:text-[#EEF2EE] hover:bg-white dark:hover:bg-[#1F3128] text-xs font-medium'
+                  }`}
+                >
+                  {currentUser ? (
+                    currentUser.avatarInitials
+                  ) : (
+                    <>
+                      <LogIn className="w-4 h-4" />
+                      <span className="hidden sm:inline">Sign In</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveModule('ndrf')}
+                  className="hidden sm:inline-flex px-4 sm:px-5 py-2 rounded-full bg-[#183D32] hover:bg-[#112D24] text-white text-xs sm:text-[13px] font-medium items-center gap-1.5 shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>Open Dashboard</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </header>
+
+            {/* Hero Split Content */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-6 items-center">
+              <div className="lg:col-span-6 space-y-4">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/92 dark:bg-[#16221C]/92 border border-[#E7E8E1] dark:border-[#24362D] text-[12px] font-medium text-[#242824] dark:text-[#EEF2EE] shadow-xs">
+                  <span className="w-2 h-2 rounded-full bg-[#22C55E]" aria-hidden="true" />
+                  <span>Real-Time Flood Monitoring</span>
+                  <span className="text-[#525B54] dark:text-[#A8B9A0] text-[10.5px]">· Demo</span>
+                </div>
+
+                <h1 className="font-display text-[clamp(2.4rem,4.3vw,3.8rem)] font-bold leading-[1.06] tracking-tight">
+                  <span className="block text-[#242824] dark:text-[#F4F6F4]">Know the Risk.</span>
+                  <span className="block text-[#183D32] dark:text-[#A8D1B5]">Before the Water Rises.</span>
+                </h1>
+
+                <p className="text-[14.5px] sm:text-[15.5px] text-[#2D342E] dark:text-[#D1DDD3] leading-relaxed max-w-lg font-medium">
+                  AI-powered flood prediction, real-time alerts and rescue coordination — for a safer tomorrow.
+                </p>
+
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setActiveModule('map')}
+                    className="px-5 py-2.5 rounded-full bg-[#183D32] hover:bg-[#112D24] text-white text-sm font-medium inline-flex items-center gap-2 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <MapPin className="w-4 h-4" />
+                    <span>Explore Live Flood Map</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="lg:col-span-6">
+                <HeroLiveMapCard />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Lower Content Area */}
+        <div className="max-w-[1380px] w-full mx-auto px-4 sm:px-7 pb-6 space-y-6 -mt-8 relative z-20">
+          {/* 4 Impact Statistics Cards */}
+          <section
+            aria-label="Impact Statistics"
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch"
+          >
+            {[
+              { icon: Waves, value: '1–72 Hours', label: 'Advance Forecast' },
+              { icon: ShieldCheck, value: '12 River Basins', label: 'Monitoring Coverage' },
+              { icon: Clock, value: '95%', label: 'Target Accuracy (Goal)' },
+              { icon: Users, value: 'Rescue Teams', label: 'Emergency Coordination' },
+            ].map((stat) => {
+              const Icon = stat.icon;
+              return (
+                <div
+                  key={stat.value}
+                  className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-2xl p-4 sm:p-5 flex items-center gap-3.5 shadow-[0_4px_18px_rgba(24,61,50,0.05)]"
+                >
+                  <div className="w-11 h-11 rounded-full bg-[#E8F0E7] dark:bg-[#22352B] flex items-center justify-center text-[#183D32] dark:text-[#A8B9A0] shrink-0">
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[18px] sm:text-[19px] font-bold text-[#183D32] dark:text-[#EEF2EE] tabular-nums leading-tight truncate">
+                      {stat.value}
+                    </div>
+                    <div className="text-xs text-[#525B54] dark:text-[#A8B9A0] mt-0.5 truncate">
+                      {stat.label}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+
+          {/* Our Solutions */}
+          <section className="space-y-4">
+            <div className="flex items-center justify-center gap-5">
+              <span aria-hidden="true" className="h-px flex-1 max-w-[200px] bg-gradient-to-r from-transparent to-[#CFCFC6] dark:to-[#2D4438]" />
+              <h2 className="font-display text-2xl sm:text-[26px] font-bold text-[#242824] dark:text-[#EEF2EE] whitespace-nowrap">
+                Our Solutions
+              </h2>
+              <span aria-hidden="true" className="h-px flex-1 max-w-[200px] bg-gradient-to-l from-transparent to-[#CFCFC6] dark:to-[#2D4438]" />
+            </div>
+
+            {/* 2x2 on tablets & 1280px laptops for airy legibility, 4-across on wide desktops */}
+            <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-4 items-stretch">
+              {solutions.map((card) => (
+                <button
+                  key={card.title}
+                  type="button"
+                  onClick={() => setActiveModule(card.target)}
+                  className="group text-left bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-2xl overflow-hidden shadow-[0_4px_16px_rgba(24,61,50,0.05)] hover:shadow-[0_8px_24px_rgba(24,61,50,0.1)] transition-all flex items-stretch cursor-pointer min-h-[126px]"
+                >
+                  <div className="w-[38%] shrink-0 relative overflow-hidden">
+                    <SafeImage
+                      src={card.image}
+                      alt={card.alt}
+                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      fallbackTitle={card.title}
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0 p-4 flex flex-col justify-between bg-gradient-to-br from-[#FFFFFF] to-[#F4F3EE] dark:from-[#16221C] dark:to-[#1B2A22]">
+                    <div>
+                      <h3 className="text-[14.5px] font-bold text-[#183D32] dark:text-[#EEF2EE] leading-snug">
+                        {card.title}
+                      </h3>
+                      <p className="mt-1 text-xs text-[#525B54] dark:text-[#A8B9A0] leading-snug">
+                        {card.desc}
+                      </p>
+                    </div>
+                    <div className="mt-3">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F0EDE5] dark:bg-[#24362D] group-hover:bg-[#E8F0E7] dark:group-hover:bg-[#2D4538] border border-[#E2DFD5] dark:border-[#30493B] text-[11px] font-medium text-[#183D32] dark:text-[#EEF2EE] transition-colors whitespace-nowrap">
+                        {card.cta}
+                        <ArrowRight className="w-3 h-3" />
+                      </span>
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {/* Bottom Highlight Banner */}
+          <section className="relative rounded-2xl overflow-hidden border border-[#DDE2D8] dark:border-[#24362D] bg-[#F0EDE5] dark:bg-[#16221C] shadow-[0_4px_20px_rgba(24,61,50,0.06)]">
+            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+              {/* Left Forest Green Leaf Panel */}
+              <div className="relative xl:w-[34%] px-5 py-5 bg-[#183D32] text-white flex items-center gap-3.5 overflow-hidden shrink-0">
+                <img
+                  src={PHOTO_ASSETS.leafMacro}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  aria-hidden="true"
+                  className="absolute inset-0 w-full h-full object-cover opacity-35"
+                />
+                <div className="relative z-10 flex items-center gap-3.5">
+                  <div className="w-10 h-10 rounded-full overflow-hidden border border-white/30 shrink-0">
+                    <SafeImage src={PHOTO_ASSETS.leafMacro} alt="Fresh green leaf" className="w-full h-full object-cover" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-display text-[17px] font-semibold leading-tight text-white">
+                      Building a Flood-Resilient Future
+                    </h3>
+                    <p className="text-[11.5px] text-[#DCE5DD] mt-0.5">
+                      Smarter Technology. Safer Communities.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Middle 3 Pillars */}
+              <div className="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-3 px-5 xl:px-2 py-2 xl:py-3 divide-y sm:divide-y-0 sm:divide-x divide-[#D9DBD3] dark:divide-[#2A3D32]">
+                <div className="flex items-center gap-2.5 pt-2 sm:pt-0 sm:px-3">
+                  <Globe className="w-5 h-5 text-[#183D32] dark:text-[#A8B9A0] shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-[#183D32] dark:text-[#EEF2EE] truncate">
+                      Satellite Intelligence
+                    </div>
+                    <div className="text-[11px] text-[#525B54] dark:text-[#A8B9A0] truncate">
+                      Wider Coverage
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 pt-3 sm:pt-0 sm:px-3">
+                  <Cpu className="w-5 h-5 text-[#183D32] dark:text-[#A8B9A0] shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-[#183D32] dark:text-[#EEF2EE] truncate">
+                      AI Evolution
+                    </div>
+                    <div className="text-[11px] text-[#525B54] dark:text-[#A8B9A0] truncate">
+                      More Accurate Predictions
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 pt-3 sm:pt-0 sm:px-3">
+                  <Handshake className="w-5 h-5 text-[#183D32] dark:text-[#A8B9A0] shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-[#183D32] dark:text-[#EEF2EE] truncate">
+                      Community First
+                    </div>
+                    <div className="text-[11px] text-[#525B54] dark:text-[#A8B9A0] truncate">
+                      Together for Safety
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right CTA Button */}
+              <div className="px-5 pb-4 xl:py-4 xl:pr-5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveModule('about')}
+                  className="w-full xl:w-auto px-5 py-2.5 rounded-full bg-[#183D32] hover:bg-[#112D24] text-white text-xs sm:text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <span>Learn More</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <p className="text-center text-[11px] text-[#667068] dark:text-[#8EA292] pb-2">
+            NeerNetra by Team CipherNova · Prototype demonstration data shown for river basins, forecasts, and alerts.
+          </p>
+        </div>
+      </main>
+    </div>
+  );
+};

@@ -1,0 +1,90 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Playfair Display", Georgia, serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: #FAFAF7;
+  --color-beige: #F0EDE5;
+  --color-beige-dark: #E2DDD0;
+  --color-sage-tint: #E8F0E7;
+  --color-sage: #A8B9A0;
+  --color-forest: #183D32;
+  --color-forest-deep: #112D24;
+  --color-forest-mid: #244B3B;
+  --color-ink: #242824;
+  --color-ink-muted: #525B54;
+  --color-hairline: #E7E8E1;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    scroll-behavior: smooth;
+  }
+
+  html.dark {
+    background-color: #101915;
+    color: #EEF2EE;
+  }
+
+  h1, h2, .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  *:focus-visible {
+    outline: 2px solid #183D32;
+    outline-offset: 2px;
+  }
+
+  html.dark *:focus-visible {
+    outline-color: #A8B9A0;
+  }
+}
+
+/* Custom Leaflet overrides to blend cleanly with warm natural aesthetic */
+.leaflet-container {
+  font-family: var(--font-sans);
+  background-color: #1E3328;
+  z-index: 1;
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 8px;
+  box-shadow: 0 6px 22px rgba(24, 61, 50, 0.16);
+  border: 1px solid #E7E8E1;
+  color: #242824;
+  background-color: #FFFFFF;
+}
+
+.leaflet-popup-tip {
+  background-color: #FFFFFF;
+}
+
+.leaflet-control-zoom a {
+  background-color: rgba(24, 38, 31, 0.88) !important;
+  color: #FFFFFF !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background-color: #183D32 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "Remix NeerNetra",
+  "description": "AI-powered flash flood prediction, offline BLE mesh communication, and disaster management platform by CipherNova.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
