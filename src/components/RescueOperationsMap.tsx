@@ -464,7 +464,9 @@ export const RescueOperationsMap: React.FC<RescueOperationsMapProps> = ({
 
     (map.getSource('sos-points') as maplibregl.GeoJSONSource | undefined)?.setData({
       type: 'FeatureCollection',
-      features: sosRequests.map((s) => ({
+      features: sosRequests
+        .filter((s) => s.lat !== 0 || s.lng !== 0)
+        .map((s) => ({
         type: 'Feature',
         properties: {
           id: s.id,

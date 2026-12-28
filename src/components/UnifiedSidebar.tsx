@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import { PHOTO_ASSETS } from '../data/neernetraData';
+import { NAV_LABELS, UI_TEXT } from '../data/i18n';
 import { NeerNetraLogo } from './ui/NeerNetraLogo';
 import { SafeImage } from './ui/Shared';
 import type { ModuleId, UserRole } from '../types';
@@ -79,10 +80,12 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
     alerts,
     role,
     setRole,
+    language,
     currentUser,
     openAuthModal,
     logout,
   } = usePlatform();
+  const t = UI_TEXT[language];
 
   const isOnExtraModule = EXTRA_MODULES.some((m) => m.id === activeModule);
   const [moreOpen, setMoreOpen] = useState(isOnExtraModule);
@@ -158,7 +161,7 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
                     isActive ? 'text-[#183D32] dark:text-[#A8B9A0]' : 'text-[#525B54] dark:text-[#8EA292]'
                   }`}
                 />
-                <span className="truncate">{item.label}</span>
+                <span className="truncate">{NAV_LABELS[language][item.id]}</span>
               </span>
               {item.id === 'alerts' && unreadCount > 0 && (
                 <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#DC2626] text-white text-[10px] font-bold flex items-center justify-center tabular-nums shrink-0">
@@ -176,7 +179,7 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
             onClick={() => setMoreOpen((v) => !v)}
             className="w-full px-3 py-1.5 rounded-lg text-[11.5px] font-semibold text-[#525B54] dark:text-[#A8B9A0] hover:bg-[#F5F4EE] dark:hover:bg-[#1A2921] flex items-center justify-between cursor-pointer"
           >
-            <span>All Modules</span>
+            <span>{t.allModules}</span>
             {moreOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
           </button>
 
@@ -197,7 +200,7 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5 shrink-0 opacity-85" />
-                    <span className="truncate">{item.label}</span>
+                    <span className="truncate">{NAV_LABELS[language][item.id]}</span>
                   </button>
                 );
               })}
@@ -216,9 +219,9 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
             <SafeImage src={PHOTO_ASSETS.leafMacro} alt="" className="w-full h-full object-cover" />
           </div>
           <p className="relative font-display text-[12.5px] font-semibold text-[#183D32] dark:text-[#EEF2EE] leading-snug">
-            Towards a
+            {t.sidebarTaglineTop}
             <br />
-            Flood-Resilient India.
+            {t.sidebarTaglineBottom}
           </p>
         </div>
       </div>

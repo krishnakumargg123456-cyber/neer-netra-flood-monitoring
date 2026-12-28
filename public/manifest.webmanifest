@@ -1,0 +1,19 @@
+{
+  "name": "NeerNetra — Flash Flood Prediction & Offline SOS",
+  "short_name": "NeerNetra",
+  "description": "Predict. Protect. Prepare. AI-powered flash flood forecasting across 12 river basins, offline BLE mesh concept, and NDRF rescue coordination by Team CipherNova.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAFAF7",
+  "theme_color": "#183D32",
+  "orientation": "any",
+  "categories": ["weather", "utilities", "lifestyle"],
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

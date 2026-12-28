@@ -22,9 +22,13 @@ import {
   Sun,
   Moon,
   LogIn,
+  Search,
+  Languages,
+  WifiOff,
 } from 'lucide-react';
 import type { ModuleId } from '../types';
 import { usePlatform } from '../context/PlatformContext';
+import { NAV_LABELS, UI_TEXT } from '../data/i18n';
 import { UnifiedSidebar } from './UnifiedSidebar';
 
 interface NavGroup {
@@ -159,10 +163,36 @@ export const HomeTopBar: React.FC = () => {
 };
 
 export const WorkspaceShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { activeModule, setActiveModule, triggerSiren, theme, toggleTheme, currentUser, openAuthModal } = usePlatform();
+  const {
+    activeModule,
+    setActiveModule,
+    triggerSiren,
+    theme,
+    toggleTheme,
+    language,
+    toggleLanguage,
+    setCommandPaletteOpen,
+    currentUser,
+    openAuthModal,
+  } = usePlatform();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [isOnline, setIsOnline] = useState(
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
 
-  const currentItem = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.id === activeModule);
+  React.useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  const t = UI_TEXT[language];
+  const currentTitle = NAV_LABELS[language][activeModule] || 'Workspace';
 
   return (
     <div className="min-h-screen flex bg-[#FAFAF7] dark:bg-[#101915] text-[#242824] dark:text-[#EEF2EE]">
@@ -210,11 +240,33 @@ export const WorkspaceShell: React.FC<{ children: React.ReactNode }> = ({ childr
                 NeerNetra
               </button>
               <span className="mx-2 text-[#B8B4A7]" aria-hidden="true">/</span>
-              <span className="font-medium text-[#242824] dark:text-[#EEF2EE]">{currentItem?.title || 'Workspace'}</span>
+              <span className="font-medium text-[#242824] dark:text-[#EEF2EE]">{currentTitle}</span>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setCommandPaletteOpen(true)}
+              aria-label="Open quick search"
+              className="hidden md:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full border border-[#E7E8E1] dark:border-[#24362D] bg-white dark:bg-[#16221C] text-xs text-[#525B54] dark:text-[#A8B9A0] hover:bg-[#F0EDE5] dark:hover:bg-[#24362D] cursor-pointer whitespace-nowrap"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span>{t.quickSearch}</span>
+              <span className="text-[10px] font-mono border border-[#E0E1D9] dark:border-[#2A3F34] rounded px-1">
+                ⌘K
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleLanguage}
+              aria-label="Switch language between English and Hindi"
+              title="Toggle English / हिन्दी"
+              className="h-8 px-2.5 rounded-full border border-[#E7E8E1] dark:border-[#24362D] bg-white dark:bg-[#16221C] flex items-center gap-1 text-[11px] font-semibold text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] dark:hover:bg-[#24362D] cursor-pointer whitespace-nowrap"
+            >
+              <Languages className="w-3.5 h-3.5" />
+              <span>{language === 'en' ? 'हि' : 'EN'}</span>
+            </button>
             <button
               type="button"
               onClick={toggleTheme}
@@ -249,17 +301,24 @@ export const WorkspaceShell: React.FC<{ children: React.ReactNode }> = ({ childr
               className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#991B1B] border border-[#FECACA] bg-[#FEF2F2] rounded-full hover:bg-[#FEE2E2] transition-colors whitespace-nowrap cursor-pointer"
             >
               <Volume2 className="w-3.5 h-3.5" />
-              Test Siren
+              {t.testSiren}
             </button>
             <button
               type="button"
               onClick={() => setActiveModule('sos')}
               className="px-3.5 sm:px-4 py-1.5 text-xs font-medium bg-[#183D32] text-[#FAFAF7] rounded-full hover:bg-[#112D24] transition-colors whitespace-nowrap cursor-pointer"
             >
-              Emergency SOS
+              {t.emergencySOS}
             </button>
           </div>
         </header>
+
+        {!isOnline && (
+          <div className="bg-[#FFFBEB] dark:bg-[#2B2415] border-b border-[#FDE68A] dark:border-[#5C4B24] px-4 sm:px-8 py-2 text-xs text-[#92400E] dark:text-[#FCD34D] flex items-center gap-2">
+            <WifiOff className="w-3.5 h-3.5 shrink-0" />
+            <span>{t.offlineNotice}</span>
+          </div>
+        )}
 
         <main className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-8 py-6 sm:py-8">
           {children}

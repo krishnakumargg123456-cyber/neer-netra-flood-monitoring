@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import { AlertDetailModal, ALERT_COLOR_TOKENS } from '../components/AlertDetailModal';
+import { EvacuationTimerWidget } from '../components/EvacuationTimerWidget';
 import type { AlertCategory, FloodAlert, NotificationPreference } from '../types';
 
 const SEVERITY_ORDER: Record<AlertCategory, number> = {
@@ -663,6 +664,9 @@ export const SmartAlertsPage: React.FC = () => {
           </div>
         </section>
       )}
+
+      {/* Interactive Evacuation Countdown Timer (PDF Page 4: Smart Output) */}
+      <EvacuationTimerWidget />
 
       {/* 4. Professional Alert Filtering Toolbar */}
       <section

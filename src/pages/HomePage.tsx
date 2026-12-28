@@ -17,8 +17,10 @@ import {
   Radio,
   AlertTriangle,
   ExternalLink,
+  Languages,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
+import { UI_TEXT } from '../data/i18n';
 import { PHOTO_ASSETS } from '../data/neernetraData';
 import {
   CORE_PYRAMID_FEATURES,
@@ -60,9 +62,13 @@ export const HomePage: React.FC = () => {
     alerts,
     theme,
     toggleTheme,
+    language,
+    toggleLanguage,
+    setCommandPaletteOpen,
     currentUser,
     openAuthModal,
   } = usePlatform();
+  const t = UI_TEXT[language];
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -75,10 +81,6 @@ export const HomePage: React.FC = () => {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        searchInputRef.current?.focus();
-      }
       if (e.key === 'Escape') {
         setSearchFocused(false);
         setNotifOpen(false);
@@ -210,12 +212,17 @@ export const HomePage: React.FC = () => {
                       onFocus={() => setSearchFocused(true)}
                       onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search location, district or feature..."
+                      placeholder={t.searchPlaceholder}
                       className="w-full bg-transparent text-xs sm:text-[13px] text-[#242824] dark:text-[#EEF2EE] placeholder:text-[#667068] dark:placeholder:text-[#8EA292] focus:outline-none min-w-0"
                     />
-                    <span className="hidden sm:inline-block text-[10px] font-medium text-[#667068] dark:text-[#A8B9A0] border border-[#E0E1D9] dark:border-[#2A3F34] rounded px-1.5 py-0.5 whitespace-nowrap shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setCommandPaletteOpen(true)}
+                      aria-label="Open quick jump command palette"
+                      className="hidden sm:inline-block text-[10px] font-medium text-[#667068] dark:text-[#A8B9A0] border border-[#E0E1D9] dark:border-[#2A3F34] hover:bg-[#F0EDE5] dark:hover:bg-[#24362D] rounded px-1.5 py-0.5 whitespace-nowrap shrink-0 cursor-pointer"
+                    >
                       Ctrl + K
-                    </span>
+                    </button>
                   </div>
 
                   {searchFocused && (
@@ -331,6 +338,17 @@ export const HomePage: React.FC = () => {
 
                 <button
                   type="button"
+                  onClick={toggleLanguage}
+                  aria-label="Switch language between English and Hindi"
+                  title="Toggle English / हिन्दी"
+                  className="h-9 px-3 rounded-full bg-white/92 dark:bg-[#16221C]/92 border border-[#E7E8E1] dark:border-[#24362D] flex items-center gap-1 text-xs font-semibold text-[#183D32] dark:text-[#EEF2EE] hover:bg-white dark:hover:bg-[#1F3128] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  <Languages className="w-3.5 h-3.5" />
+                  <span>{language === 'en' ? 'हिन्दी' : 'EN'}</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={toggleTheme}
                   aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
                   className="w-9 h-9 rounded-full bg-white/92 dark:bg-[#16221C]/92 border border-[#E7E8E1] dark:border-[#24362D] flex items-center justify-center text-[#242824] dark:text-[#EEF2EE] hover:bg-white dark:hover:bg-[#1F3128] transition-colors cursor-pointer"
@@ -354,7 +372,7 @@ export const HomePage: React.FC = () => {
                   ) : (
                     <>
                       <LogIn className="w-4 h-4" />
-                      <span className="hidden sm:inline">Sign In</span>
+                      <span className="hidden sm:inline">{t.signIn}</span>
                     </>
                   )}
                 </button>
@@ -365,7 +383,7 @@ export const HomePage: React.FC = () => {
                     onClick={() => openAuthModal('register')}
                     className="hidden md:inline-flex h-9 px-3.5 rounded-full border border-[#183D32]/25 dark:border-[#A8B9A0]/35 bg-[#E8F0E7]/95 dark:bg-[#1F352A] hover:bg-[#DAE8D9] dark:hover:bg-[#274335] text-[#183D32] dark:text-[#EEF2EE] text-xs font-semibold items-center transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    Create Account
+                    {t.createAccount}
                   </button>
                 )}
 
@@ -374,7 +392,7 @@ export const HomePage: React.FC = () => {
                   onClick={() => setActiveModule('ndrf')}
                   className="hidden sm:inline-flex px-4 sm:px-5 py-2 rounded-full bg-[#183D32] hover:bg-[#112D24] text-white text-xs sm:text-[13px] font-medium items-center gap-1.5 shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <span>Open Dashboard</span>
+                  <span>{t.openDashboard}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -390,12 +408,12 @@ export const HomePage: React.FC = () => {
                 </div>
 
                 <h1 className="font-display text-[clamp(2.4rem,4.3vw,3.8rem)] font-bold leading-[1.06] tracking-tight">
-                  <span className="block text-[#242824] dark:text-[#F4F6F4]">Know the Risk.</span>
-                  <span className="block text-[#183D32] dark:text-[#A8D1B5]">Before the Water Rises.</span>
+                  <span className="block text-[#242824] dark:text-[#F4F6F4]">{t.heroTitleTop}</span>
+                  <span className="block text-[#183D32] dark:text-[#A8D1B5]">{t.heroTitleBottom}</span>
                 </h1>
 
                 <p className="text-[14.5px] sm:text-[15.5px] text-[#2D342E] dark:text-[#D1DDD3] leading-relaxed max-w-lg font-medium">
-                  AI-powered flash flood prediction (1–72 h), offline 7-hop BLE mesh SOS, and live NDRF rescue coordination — zero cellular networks required.
+                  {t.heroSubtitle}
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -405,7 +423,7 @@ export const HomePage: React.FC = () => {
                     className="px-5 py-2.5 rounded-full bg-[#183D32] hover:bg-[#112D24] text-white text-sm font-medium inline-flex items-center gap-2 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <MapPin className="w-4 h-4" />
-                    <span>Explore Live Flood Map</span>
+                    <span>{t.exploreMap}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                   <button
@@ -413,7 +431,7 @@ export const HomePage: React.FC = () => {
                     onClick={() => setActiveModule('about')}
                     className="px-4 py-2.5 rounded-full bg-white/92 dark:bg-[#16221C]/92 hover:bg-white dark:hover:bg-[#1F3128] border border-[#E7E8E1] dark:border-[#24362D] text-[#183D32] dark:text-[#EEF2EE] text-sm font-medium inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    <span>Project Overview</span>
+                    <span>{t.projectOverview}</span>
                   </button>
                 </div>
               </div>
@@ -468,10 +486,10 @@ export const HomePage: React.FC = () => {
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
               <div>
                 <div className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#244B3B] dark:text-[#A8B9A0]">
-                  The Problem · Why Flash Flood Prediction Matters
+                  {t.problemEyebrow}
                 </div>
                 <h2 className="font-display text-2xl sm:text-[26px] font-bold text-[#242824] dark:text-[#EEF2EE]">
-                  Every Second Matters When Water Levels Rise
+                  {t.problemHeading}
                 </h2>
               </div>
               <button
@@ -509,7 +527,7 @@ export const HomePage: React.FC = () => {
             <div className="flex items-center justify-center gap-5">
               <span aria-hidden="true" className="h-px flex-1 max-w-[200px] bg-gradient-to-r from-transparent to-[#CFCFC6] dark:to-[#2D4438]" />
               <h2 className="font-display text-2xl sm:text-[26px] font-bold text-[#242824] dark:text-[#EEF2EE] whitespace-nowrap">
-                Our Solutions
+                {t.ourSolutions}
               </h2>
               <span aria-hidden="true" className="h-px flex-1 max-w-[200px] bg-gradient-to-l from-transparent to-[#CFCFC6] dark:to-[#2D4438]" />
             </div>
@@ -642,10 +660,10 @@ export const HomePage: React.FC = () => {
                   </div>
                   <div className="min-w-0">
                     <h3 className="font-display text-[17px] font-semibold leading-tight text-white">
-                      Building a Flood-Resilient Future
+                      {t.bannerTitle}
                     </h3>
                     <p className="text-[11.5px] text-[#DCE5DD] mt-0.5">
-                      Smarter Technology. Safer Communities.
+                      {t.bannerSubtitle}
                     </p>
                   </div>
                 </div>
@@ -695,7 +713,7 @@ export const HomePage: React.FC = () => {
                   onClick={() => setActiveModule('about')}
                   className="w-full xl:w-auto px-5 py-2.5 rounded-full bg-[#183D32] hover:bg-[#112D24] text-white text-xs sm:text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  <span>Learn More</span>
+                  <span>{t.learnMore}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>

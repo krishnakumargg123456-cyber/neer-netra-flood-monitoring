@@ -1,13 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Volume2, Square, X, AlertTriangle, Navigation, PhoneCall, ShieldAlert } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
+import { UI_TEXT } from '../data/i18n';
 
 /**
  * Full-screen Emergency Siren TEST interface.
  * Clearly labeled TEST MODE — never autoplays audio and never sends real notifications.
  */
 export const EmergencySirenOverlay: React.FC = () => {
-  const { sirenActive, setSirenActive, sirenAlertTitle, setActiveModule } = usePlatform();
+  const { sirenActive, setSirenActive, sirenAlertTitle, setActiveModule, language } = usePlatform();
+  const t = UI_TEXT[language];
   const [audioOn, setAudioOn] = useState(false);
   const [volume, setVolume] = useState(0.5); // 0 to 1
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -143,7 +145,7 @@ export const EmergencySirenOverlay: React.FC = () => {
             id="emergency-siren-title"
             className="font-display text-3xl sm:text-5xl font-semibold tracking-tight leading-tight"
           >
-            Emergency Siren Test
+            {t.sirenHeading}
           </h2>
           <p className="text-sm sm:text-base text-red-100 font-medium">
             {sirenAlertTitle}

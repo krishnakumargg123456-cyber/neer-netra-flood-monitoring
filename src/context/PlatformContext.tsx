@@ -30,6 +30,7 @@ import {
   INITIAL_LOGS,
   INITIAL_CHECKLIST,
 } from '../data/neernetraData';
+import { type AppLanguage } from '../data/i18n';
 import {
   type AuthUser,
   loadActiveAuthSession,
@@ -176,6 +177,10 @@ interface PlatformContextValue {
   triggerSiren: (title?: string) => void;
   theme: 'light' | 'dark';
   toggleTheme: () => void;
+  language: AppLanguage;
+  toggleLanguage: () => void;
+  commandPaletteOpen: boolean;
+  setCommandPaletteOpen: (open: boolean) => void;
   currentUser: AuthUser | null;
   authModalOpen: boolean;
   authModalMode: AuthModalMode;
@@ -324,6 +329,26 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const toggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
   }, []);
+
+  const [language, setLanguage] = useState<AppLanguage>(() => {
+    try {
+      return localStorage.getItem('neernetra_lang') === 'hi' ? 'hi' : 'en';
+    } catch {
+      return 'en';
+    }
+  });
+  const toggleLanguage = useCallback(() => {
+    setLanguage((prev) => {
+      const next: AppLanguage = prev === 'en' ? 'hi' : 'en';
+      try {
+        localStorage.setItem('neernetra_lang', next);
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
 
   const setAuthSession = useCallback(
     (user: AuthUser, rememberMe = true, logLabel?: string): ModuleId | null => {
@@ -1157,6 +1182,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         triggerSiren,
         theme,
         toggleTheme,
+        language,
+        toggleLanguage,
+        commandPaletteOpen,
+        setCommandPaletteOpen,
         currentUser,
         authModalOpen,
         authModalMode,

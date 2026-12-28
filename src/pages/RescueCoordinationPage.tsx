@@ -589,7 +589,7 @@ export const RescueCoordinationPage: React.FC = () => {
             </span>
           </div>
           <RescueOperationsMap
-            sosRequests={sosRequests}
+            sosRequests={sosRequests.filter((s) => s.lat !== 0 || s.lng !== 0)}
             rescueTeams={rescueTeams}
             shelters={INITIAL_SHELTERS}
             medicalSites={DEMO_MEDICAL_SITES}
@@ -599,7 +599,9 @@ export const RescueCoordinationPage: React.FC = () => {
             onSelectIncident={(id) => {
               setSelectedId(id);
               const found = sosRequests.find((s) => s.id === id);
-              if (found) setMapFocus({ lat: found.lat, lng: found.lng, zoom: 9.8, nonce: Date.now() });
+              if (found && (found.lat !== 0 || found.lng !== 0)) {
+                setMapFocus({ lat: found.lat, lng: found.lng, zoom: 9.8, nonce: Date.now() });
+              }
             }}
           />
         </section>

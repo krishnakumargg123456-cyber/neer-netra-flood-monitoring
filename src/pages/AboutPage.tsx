@@ -32,8 +32,10 @@ import {
   Award,
   TrendingUp,
   BookOpen,
+  Printer,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
+import { UI_TEXT } from '../data/i18n';
 import { PHOTO_ASSETS } from '../data/neernetraData';
 import {
   ADOPTION_ITEMS,
@@ -60,7 +62,8 @@ const ROADMAP_ICONS = [Globe, Cpu, Radio, Languages, Building2, ShieldCheck];
 const STEP_ICONS = [CloudRain, Brain, Bell, CheckCircle2, Siren, RefreshCw, Users];
 
 export const AboutPage: React.FC = () => {
-  const { setActiveModule } = usePlatform();
+  const { setActiveModule, language } = usePlatform();
+  const t = UI_TEXT[language];
   const techRef = useRef<HTMLDivElement | null>(null);
   const researchRef = useRef<HTMLDivElement | null>(null);
 
@@ -148,6 +151,14 @@ export const AboutPage: React.FC = () => {
             >
               Live Prototype <ExternalLink className="w-3.5 h-3.5" />
             </a>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="print:hidden px-4 py-2.5 rounded-lg border border-[#FAFAF7]/65 text-[#FAFAF7] hover:bg-white/10 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              {t.printSummary}
+            </button>
           </div>
         </div>
       </section>
