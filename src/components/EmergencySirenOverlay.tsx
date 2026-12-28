@@ -137,7 +137,7 @@ export const EmergencySirenOverlay: React.FC = () => {
 
         <div className="space-y-2">
           <p className="text-xs font-semibold uppercase tracking-widest text-red-200">
-            NeerNetra Public Warning System
+            NeerNetra Public Warning System · DND-Bypass Lock Alert (APK Target)
           </p>
           <h2
             id="emergency-siren-title"

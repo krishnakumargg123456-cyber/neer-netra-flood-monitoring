@@ -796,9 +796,33 @@ export const AUTHORITATIVE_DATA_SOURCES: DataSourceEntry[] = [
   },
   {
     name: 'AI Prediction Engine (Random Forest + LSTM)',
-    role: '1–72 hour flash-flood risk probability forecasting & trend detection',
+    role: '1–72 hour flash-flood risk classification & time-series forecast (.pkl model store)',
     status: 'Reference Only',
-    notes: 'Prototype client-side calculation active for demonstration only. Production backend connects trained ML models.',
+    notes: 'Prototype client-side calculation active for demonstration only. Calibrated against IMD Day-1 (~85% acc, 0.31–0.34 false-alarm ratio) & RF 96.4% benchmark.',
+  },
+  {
+    name: 'Tomorrow.io & Agromonitoring',
+    role: 'Hyper-local weather, rainfall intensity, soil moisture & atmospheric telemetry ingestion',
+    status: 'Requires API / Portal Access',
+    notes: 'Specified in NeerNetra production architecture (PDF Pages 4 & 9); live Open-Meteo active in browser preview.',
+  },
+  {
+    name: 'Open-Elevation & India-WRIS',
+    role: 'Catchment terrain elevation profiles & Indian river basin hydrological records',
+    status: 'Requires API / Portal Access',
+    notes: 'Specified in NeerNetra Data Input & Live Telemetry pipeline (PDF Pages 4 & 9).',
+  },
+  {
+    name: 'USGS Earthquake API & NASA POWER',
+    role: 'Seismic/cryo-seismic tremor monitoring & historical meteorological baselines',
+    status: 'Requires API / Portal Access',
+    notes: 'Supports Langtang Lirung (Aug 2026) tremor misclassification mitigation & baseline calibration (PDF Page 9).',
+  },
+  {
+    name: 'SAsiaFFGS (IMD) · C-FLOOD (CWC) · SACHET (NDMA)',
+    role: 'Existing government systems reviewed during NeerNetra research',
+    status: 'Reference Only',
+    notes: 'All stop at central agency level with zero offline citizen survival mesh. NeerNetra provides 19 REST API endpoints for interoperability.',
   },
 ];
 

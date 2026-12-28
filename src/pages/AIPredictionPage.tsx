@@ -1418,11 +1418,13 @@ export const AIPredictionPage: React.FC = () => {
             value={`${rainfallMm24h}mm · ${riverRatio.toFixed(2)}× · ${soilMoisturePct}% · ${slopeDeg.toFixed(1)}° · ${sensorAnomalyScore} idx`}
           />
           <MetaLine label="Execution Timestamp" value={lastExecutedAt} />
-          <MetaLine label="Backend Inference API" value="Not connected (Browser demo active)" />
+          <MetaLine label="Backend Inference API" value="FastAPI + .pkl model store (Target)" />
+          <MetaLine label="Data Ingestion Spec" value="Tomorrow.io · India-WRIS · Open-Elevation" />
+          <MetaLine label="Calibration & Benchmarks" value="IMD Day-1 ~85% (FAR 0.31–0.34) · RF 96.4%" />
         </div>
 
         <p className="text-xs text-[#525B54] dark:text-[#98A89D] leading-relaxed">
-          <strong>Important Distinction:</strong> The current browser-based weighted demonstration model is <strong>not equivalent</strong> to trained and validated Random Forest or LSTM forecasting models running on a calibrated FastAPI / PostgreSQL / PostGIS backend with live CWC gauge feeds.
+          <strong>Target Production Pipeline (PDF Spec):</strong> Random Forest + LSTM (<code>.pkl</code> model store) ingesting Tomorrow.io, Agromonitoring, Open-Elevation, India-WRIS, USGS Earthquake API (mitigating tectonic vs. cryo-seismic misclassification, e.g., Langtang Lirung Aug 2026), and NASA POWER historical baselines across 12 critical river basins (~4.92 lakh citizens). <strong>Important Distinction:</strong> The current browser-based weighted demonstration model is <strong>not equivalent</strong> to trained production models on a calibrated FastAPI / Supabase backend with live gauge feeds.
         </p>
       </section>
 

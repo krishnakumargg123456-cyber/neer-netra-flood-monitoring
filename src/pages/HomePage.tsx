@@ -2,23 +2,34 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   MapPin,
   Bell,
-  Users,
   Search,
   Sun,
   Moon,
   ArrowRight,
   Waves,
-  ShieldCheck,
   Clock,
   Menu,
   Globe,
   Cpu,
   Handshake,
   LogIn,
+  Lock,
+  Radio,
+  AlertTriangle,
+  ExternalLink,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import { PHOTO_ASSETS } from '../data/neernetraData';
+import {
+  CORE_PYRAMID_FEATURES,
+  HACKATHON_META,
+  HEADLINE_STATS,
+  PROBLEM_SOLUTIONS,
+  RISK_VS_SOLUTION,
+  SYSTEM_NARRATIVE,
+} from '../data/pdfContent';
 import { HeroLiveMapCard } from '../components/HeroLiveMapCard';
+import { CitizenAppShowcase } from '../components/CitizenAppShowcase';
 import { UnifiedSidebar } from '../components/UnifiedSidebar';
 import { SafeImage } from '../components/ui/Shared';
 import type { ModuleId } from '../types';
@@ -44,13 +55,13 @@ const FEATURE_DIRECTORY: { label: string; module: ModuleId; category: string }[]
 export const HomePage: React.FC = () => {
   const {
     setActiveModule,
-    setSelectedBasinId,
+    openBasinOnMap,
     basins,
     alerts,
     theme,
     toggleTheme,
     currentUser,
-    setAuthModalOpen,
+    openAuthModal,
   } = usePlatform();
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -98,7 +109,7 @@ export const HomePage: React.FC = () => {
   const solutions = [
     {
       title: 'AI Flood Prediction',
-      desc: '1–72 hour risk forecasts.',
+      desc: '1–72 h RF + LSTM forecasts for 12 basins.',
       cta: 'Learn More',
       image: PHOTO_ASSETS.satelliteCard,
       alt: 'Earth observation monitoring satellite orbiting above monsoon clouds',
@@ -106,7 +117,7 @@ export const HomePage: React.FC = () => {
     },
     {
       title: 'Hyper-local Alerts',
-      desc: 'Instant alerts for your area.',
+      desc: 'Risk score + DND-bypass siren alerts.',
       cta: 'Enable Alerts',
       image: PHOTO_ASSETS.sirenCard,
       alt: 'Outdoor emergency flood warning siren pole against bright daylight sky',
@@ -114,7 +125,7 @@ export const HomePage: React.FC = () => {
     },
     {
       title: 'Offline SOS Network',
-      desc: 'Stay connected without internet.',
+      desc: 'BLE mesh relays SOS up to 7 hops.',
       cta: 'Learn More',
       image: PHOTO_ASSETS.commsTowerCard,
       alt: 'Communication relay tower rising above green forest treetops',
@@ -122,7 +133,7 @@ export const HomePage: React.FC = () => {
     },
     {
       title: 'Rescue Coordination',
-      desc: 'Dispatch & GPS trail tracking.',
+      desc: 'Live NDRF + 5-sec GPS breadcrumbs.',
       cta: 'Track Rescue',
       image: PHOTO_ASSETS.rescueBoat,
       alt: 'Emergency disaster response rescue team navigating an inflatable boat',
@@ -219,8 +230,7 @@ export const HomePage: React.FC = () => {
                               key={b.id}
                               type="button"
                               onMouseDown={() => {
-                                setSelectedBasinId(b.id);
-                                setActiveModule('map');
+                                openBasinOnMap(b.id);
                               }}
                               className="w-full px-2.5 py-1.5 rounded-lg text-left text-xs flex items-center justify-between hover:bg-[#F0EDE5] dark:hover:bg-[#22352B] cursor-pointer"
                             >
@@ -260,7 +270,13 @@ export const HomePage: React.FC = () => {
                 <div className="relative">
                   <button
                     type="button"
-                    onClick={() => setNotifOpen((v) => !v)}
+                    onClick={() => {
+                      if (!currentUser) {
+                        setActiveModule('alerts');
+                        return;
+                      }
+                      setNotifOpen((v) => !v);
+                    }}
                     aria-label="Open notifications"
                     className="relative w-9 h-9 rounded-full bg-white/92 dark:bg-[#16221C]/92 border border-[#E7E8E1] dark:border-[#24362D] flex items-center justify-center text-[#242824] dark:text-[#EEF2EE] hover:bg-white dark:hover:bg-[#1F3128] transition-colors cursor-pointer"
                   >
@@ -324,7 +340,7 @@ export const HomePage: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => setAuthModalOpen(true)}
+                  onClick={() => openAuthModal('login')}
                   aria-label={currentUser ? `Account: ${currentUser.name}` : 'Sign in or create account'}
                   title={currentUser ? `${currentUser.name} (${currentUser.role})` : 'Sign In / Create Account'}
                   className={`h-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
@@ -343,6 +359,16 @@ export const HomePage: React.FC = () => {
                   )}
                 </button>
 
+                {!currentUser && (
+                  <button
+                    type="button"
+                    onClick={() => openAuthModal('register')}
+                    className="hidden md:inline-flex h-9 px-3.5 rounded-full border border-[#183D32]/25 dark:border-[#A8B9A0]/35 bg-[#E8F0E7]/95 dark:bg-[#1F352A] hover:bg-[#DAE8D9] dark:hover:bg-[#274335] text-[#183D32] dark:text-[#EEF2EE] text-xs font-semibold items-center transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Create Account
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => setActiveModule('ndrf')}
@@ -357,10 +383,10 @@ export const HomePage: React.FC = () => {
             {/* Hero Split Content */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-6 items-center">
               <div className="lg:col-span-6 space-y-4">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/92 dark:bg-[#16221C]/92 border border-[#E7E8E1] dark:border-[#24362D] text-[12px] font-medium text-[#242824] dark:text-[#EEF2EE] shadow-xs">
+                <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1 rounded-full bg-white/92 dark:bg-[#16221C]/92 border border-[#E7E8E1] dark:border-[#24362D] text-[11.5px] font-medium text-[#242824] dark:text-[#EEF2EE] shadow-xs">
                   <span className="w-2 h-2 rounded-full bg-[#22C55E]" aria-hidden="true" />
-                  <span>Real-Time Flood Monitoring</span>
-                  <span className="text-[#525B54] dark:text-[#A8B9A0] text-[10.5px]">· Demo</span>
+                  <span>{HACKATHON_META.problemStatement}</span>
+                  <span className="text-[#525B54] dark:text-[#A8B9A0] text-[10.5px]">· {HACKATHON_META.hackathonTheme} · {HACKATHON_META.teamName}</span>
                 </div>
 
                 <h1 className="font-display text-[clamp(2.4rem,4.3vw,3.8rem)] font-bold leading-[1.06] tracking-tight">
@@ -369,7 +395,7 @@ export const HomePage: React.FC = () => {
                 </h1>
 
                 <p className="text-[14.5px] sm:text-[15.5px] text-[#2D342E] dark:text-[#D1DDD3] leading-relaxed max-w-lg font-medium">
-                  AI-powered flood prediction, real-time alerts and rescue coordination — for a safer tomorrow.
+                  AI-powered flash flood prediction (1–72 h), offline 7-hop BLE mesh SOS, and live NDRF rescue coordination — zero cellular networks required.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -381,6 +407,13 @@ export const HomePage: React.FC = () => {
                     <MapPin className="w-4 h-4" />
                     <span>Explore Live Flood Map</span>
                     <ArrowRight className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveModule('about')}
+                    className="px-4 py-2.5 rounded-full bg-white/92 dark:bg-[#16221C]/92 hover:bg-white dark:hover:bg-[#1F3128] border border-[#E7E8E1] dark:border-[#24362D] text-[#183D32] dark:text-[#EEF2EE] text-sm font-medium inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Project Overview</span>
                   </button>
                 </div>
               </div>
@@ -394,37 +427,81 @@ export const HomePage: React.FC = () => {
 
         {/* Lower Content Area */}
         <div className="max-w-[1380px] w-full mx-auto px-4 sm:px-7 pb-6 space-y-6 -mt-8 relative z-20">
-          {/* 4 Impact Statistics Cards */}
+          {/* 4 Impact Statistics Cards (PDF Page 2 & 6) */}
           <section
             aria-label="Impact Statistics"
             className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch"
           >
             {[
-              { icon: Waves, value: '1–72 Hours', label: 'Advance Forecast' },
-              { icon: ShieldCheck, value: '12 River Basins', label: 'Monitoring Coverage' },
-              { icon: Clock, value: '95%', label: 'Target Accuracy (Goal)' },
-              { icon: Users, value: 'Rescue Teams', label: 'Emergency Coordination' },
+              { icon: AlertTriangle, ...HEADLINE_STATS[0] },
+              { icon: Clock, ...HEADLINE_STATS[1] },
+              { icon: Radio, ...HEADLINE_STATS[2] },
+              { icon: Waves, ...HEADLINE_STATS[3] },
             ].map((stat) => {
               const Icon = stat.icon;
               return (
                 <div
                   key={stat.value}
-                  className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-2xl p-4 sm:p-5 flex items-center gap-3.5 shadow-[0_4px_18px_rgba(24,61,50,0.05)]"
+                  className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-2xl p-4 sm:p-5 flex items-start gap-3.5 shadow-[0_4px_18px_rgba(24,61,50,0.05)]"
                 >
                   <div className="w-11 h-11 rounded-full bg-[#E8F0E7] dark:bg-[#22352B] flex items-center justify-center text-[#183D32] dark:text-[#A8B9A0] shrink-0">
                     <Icon className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <div className="text-[18px] sm:text-[19px] font-bold text-[#183D32] dark:text-[#EEF2EE] tabular-nums leading-tight truncate">
+                    <div className="text-[18px] sm:text-[19px] font-bold text-[#183D32] dark:text-[#EEF2EE] tabular-nums leading-tight">
                       {stat.value}
                     </div>
-                    <div className="text-xs text-[#525B54] dark:text-[#A8B9A0] mt-0.5 truncate">
+                    <div className="text-[11.5px] text-[#39423B] dark:text-[#D1DDD3] mt-0.5 leading-snug">
                       {stat.label}
+                    </div>
+                    <div className="text-[10px] text-[#525B54] dark:text-[#8EA292] mt-1">
+                      {stat.source}
                     </div>
                   </div>
                 </div>
               );
             })}
+          </section>
+
+          {/* The Problem: Why Flash Flood Prediction Matters (PDF Page 2) */}
+          <section className="space-y-4 pt-2">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+              <div>
+                <div className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#244B3B] dark:text-[#A8B9A0]">
+                  The Problem · Why Flash Flood Prediction Matters
+                </div>
+                <h2 className="font-display text-2xl sm:text-[26px] font-bold text-[#242824] dark:text-[#EEF2EE]">
+                  Every Second Matters When Water Levels Rise
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveModule('about')}
+                className="text-xs font-semibold text-[#183D32] dark:text-[#A8D1B5] hover:underline inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              >
+                Full Architecture &amp; Impact <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3.5 items-stretch">
+              {PROBLEM_SOLUTIONS.map((item) => (
+                <article
+                  key={item.id}
+                  className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] border-l-4 border-l-[#D95B26] rounded-xl p-4 flex flex-col justify-between gap-2.5 shadow-xs"
+                >
+                  <div>
+                    <h3 className="text-[13.5px] font-bold text-[#183D32] dark:text-[#EEF2EE] leading-snug">
+                      {item.problemTitle}
+                    </h3>
+                    <p className="text-[11.5px] text-[#525B54] dark:text-[#A8B9A0] mt-1 leading-relaxed">
+                      {item.problemDesc}
+                    </p>
+                  </div>
+                  <p className="text-[11.5px] font-semibold text-[#183D32] dark:text-[#A8D1B5] pt-2 border-t border-[#ECEEE8] dark:border-[#24362D] leading-snug">
+                    → NeerNetra: {item.solutionText}
+                  </p>
+                </article>
+              ))}
+            </div>
           </section>
 
           {/* Our Solutions */}
@@ -472,6 +549,78 @@ export const HomePage: React.FC = () => {
                   </div>
                 </button>
               ))}
+            </div>
+          </section>
+
+          {/* Predictive Flood & Offline SOS System + Interactive Citizen APK (PDF Pages 3 & 9) */}
+          <section className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-2xl p-5 sm:p-8 shadow-[0_4px_20px_rgba(24,61,50,0.05)]">
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
+              <div className="xl:col-span-4 flex justify-center">
+                <CitizenAppShowcase />
+              </div>
+
+              <div className="xl:col-span-8 space-y-6">
+                <div className="space-y-1.5">
+                  <div className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#244B3B] dark:text-[#A8B9A0]">
+                    Predictive Flood &amp; Offline SOS System · Live Dashboard + Citizen APK
+                  </div>
+                  <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#183D32] dark:text-[#EEF2EE]">
+                    9-Module Autonomous Survival Grid
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[#525B54] dark:text-[#C5D1C7]">
+                    Peer-to-peer BLE mesh survival paired with hydrodynamic AI alerts — a 100% software platform requiring zero cellular networks.
+                  </p>
+                </div>
+
+                {/* Real-World Issue -> Why Important -> Solution */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {SYSTEM_NARRATIVE.map((n, idx) => (
+                    <div
+                      key={n.heading}
+                      className="rounded-xl p-3.5 bg-[#183D32] text-[#FAFAF7] space-y-1"
+                    >
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-[#FCD34D]">
+                        0{idx + 1} · {n.heading}
+                      </div>
+                      <p className="text-[11.5px] text-[#DCE5DD] leading-relaxed">{n.body}</p>
+                    </div>
+                  ))}
+                </div>
+
+                {/* 9-Feature Core Architecture Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {CORE_PYRAMID_FEATURES.map((feat) => (
+                    <div
+                      key={feat.id}
+                      className="rounded-xl border border-[#E7E8E1] dark:border-[#24362D] bg-[#FAFAF7] dark:bg-[#101915] p-3.5 space-y-1"
+                    >
+                      <div className="text-[11.5px] font-bold text-[#183D32] dark:text-[#EEF2EE] tracking-wide">
+                        {feat.title}
+                      </div>
+                      <p className="text-[11px] text-[#525B54] dark:text-[#A8B9A0] leading-relaxed">
+                        {feat.desc}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Risk vs Solution */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  {RISK_VS_SOLUTION.map((pair) => (
+                    <div
+                      key={pair.risk}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-[#E7E8E1] dark:border-[#24362D] bg-[#F0EDE5]/70 dark:bg-[#1B2B23] px-3.5 py-2.5 text-[11px]"
+                    >
+                      <span className="font-semibold text-[#991B1B] dark:text-[#FCA5A5]">{pair.risk}</span>
+                      <span className="text-[#525B54] shrink-0" aria-hidden="true">↔</span>
+                      <span className="font-semibold text-[#166534] dark:text-[#86EFAC] inline-flex items-center gap-1 text-right">
+                        <Lock className="w-3 h-3 shrink-0" />
+                        {pair.solution}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           </section>
 
@@ -553,9 +702,27 @@ export const HomePage: React.FC = () => {
             </div>
           </section>
 
-          <p className="text-center text-[11px] text-[#667068] dark:text-[#8EA292] pb-2">
-            NeerNetra by Team CipherNova · Prototype demonstration data shown for river basins, forecasts, and alerts.
-          </p>
+          <div className="text-center text-[11px] text-[#667068] dark:text-[#8EA292] pb-2 space-y-1">
+            <p>
+              <strong>{HACKATHON_META.projectName}</strong> · <em>{HACKATHON_META.tagline}</em> · Team{' '}
+              <strong>{HACKATHON_META.teamName}</strong> — Krishna Gupta (Team Leader) &amp; Minakshi Mishra (Team Member)
+            </p>
+            <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5">
+              <span>{HACKATHON_META.eventTitle}</span>
+              <span aria-hidden="true">·</span>
+              <span>{HACKATHON_META.venue} ({HACKATHON_META.eventDates})</span>
+              <span aria-hidden="true">·</span>
+              <a
+                href={HACKATHON_META.livePrototypeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[#183D32] dark:text-[#A8D1B5] hover:underline inline-flex items-center gap-0.5"
+              >
+                {HACKATHON_META.livePrototypeLabel}
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </p>
+          </div>
         </div>
       </main>
     </div>

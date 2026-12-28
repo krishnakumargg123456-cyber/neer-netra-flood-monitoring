@@ -929,18 +929,20 @@ export const INITIAL_COMMUNITY_REPORTS: CommunityReport[] = [
 ];
 
 export const INITIAL_USERS: PlatformUser[] = [
-  { id: 'USR-01', name: 'Dr. Kavita Sharma', email: 'kavita.sharma@sdma.example', role: 'Authority', region: 'Assam', status: 'Active', lastActive: '5 min ago' },
-  { id: 'USR-02', name: 'Commandant R. Verma', email: 'r.verma@ndrf.example', role: 'Responder', region: 'Bihar', status: 'Active', lastActive: '12 min ago' },
-  { id: 'USR-03', name: 'Priyanka Kumari', email: 'priyanka@ciphernova.example', role: 'Admin', region: 'All India', status: 'Active', lastActive: 'Now' },
-  { id: 'USR-04', name: 'Anil Nair', email: 'anil.nair@citizen.example', role: 'Citizen', region: 'Kerala', status: 'Active', lastActive: '38 min ago' },
-  { id: 'USR-05', name: 'Meenakshi Iyer', email: 'm.iyer@volunteer.example', role: 'Responder', region: 'Uttarakhand', status: 'Active', lastActive: '1 hr ago' },
+  { id: 'USR-01', name: 'Krishna Gupta', email: 'krishna.gupta@ciphernova.example', role: 'Admin', region: 'All India', status: 'Active', lastActive: 'Now' },
+  { id: 'USR-02', name: 'Minakshi Mishra', email: 'minakshi.mishra@ciphernova.example', role: 'Authority', region: 'All India', status: 'Active', lastActive: '2 min ago' },
+  { id: 'USR-03', name: 'Dr. Kavita Sharma', email: 'kavita.sharma@sdma.example', role: 'Authority', region: 'Assam', status: 'Active', lastActive: '5 min ago' },
+  { id: 'USR-04', name: 'Commandant R. Verma', email: 'r.verma@ndrf.example', role: 'Responder', region: 'Bihar', status: 'Active', lastActive: '12 min ago' },
+  { id: 'USR-05', name: 'Anil Nair', email: 'anil.nair@citizen.example', role: 'Citizen', region: 'Kerala', status: 'Active', lastActive: '38 min ago' },
+  { id: 'USR-06', name: 'Meenakshi Iyer', email: 'm.iyer@volunteer.example', role: 'Responder', region: 'Uttarakhand', status: 'Active', lastActive: '1 hr ago' },
 ];
 
 export const INITIAL_LOGS: ActivityLog[] = [
-  { id: 'LOG-101', actor: 'Priyanka Kumari', role: 'Admin', action: 'Published updated safety preparedness checklist', module: 'Resources & Safety', timestamp: '18:02 IST' },
-  { id: 'LOG-102', actor: 'Dr. Kavita Sharma', role: 'Authority', action: 'Verified community report RPT-501', module: 'Community', timestamp: '17:51 IST' },
-  { id: 'LOG-103', actor: 'Commandant R. Verma', role: 'Responder', action: 'Assigned TM-NDRF-09 to SOS-9013', module: 'Rescue Coordination', timestamp: '17:44 IST' },
-  { id: 'LOG-104', actor: 'System Prototype', role: 'Admin', action: 'Synchronized 12 basin demo snapshots', module: 'Live Flood Map', timestamp: '17:30 IST' },
+  { id: 'LOG-101', actor: 'Krishna Gupta', role: 'Admin', action: 'Published updated safety preparedness checklist & PDF telemetry spec', module: 'Resources & Safety', timestamp: '18:02 IST' },
+  { id: 'LOG-102', actor: 'Minakshi Mishra', role: 'Authority', action: 'Reviewed NDMA/SDMA/CWC 19-API interoperability schema', module: 'Analytics & Reports', timestamp: '17:56 IST' },
+  { id: 'LOG-103', actor: 'Dr. Kavita Sharma', role: 'Authority', action: 'Verified community report RPT-501', module: 'Community', timestamp: '17:51 IST' },
+  { id: 'LOG-104', actor: 'Commandant R. Verma', role: 'Responder', action: 'Assigned TM-NDRF-09 to SOS-9013', module: 'Rescue Coordination', timestamp: '17:44 IST' },
+  { id: 'LOG-105', actor: 'System Prototype', role: 'Admin', action: 'Synchronized 12 basin snapshots (~4.92 lakh citizen reach design)', module: 'Live Flood Map', timestamp: '17:30 IST' },
 ];
 
 export const INITIAL_CHECKLIST: SafetyChecklistItem[] = [
@@ -968,41 +970,41 @@ export const ROADMAP_ITEMS = [
   {
     index: '01',
     title: 'Satellite Intelligence',
-    description: 'Wider radar and optical inundation coverage to detect swollen tributaries through dense monsoon cloud cover.',
+    description: 'Real-time satellite monitoring for wider, remote-area coverage.',
   },
   {
     index: '02',
-    title: 'AI Model Evolution',
-    description: 'Higher-resolution localized hydrological training using verified basin discharge datasets and regional terrain meshes.',
+    title: 'AI Evolution',
+    description: 'More accurate, localized predictions using advanced AI models.',
   },
   {
     index: '03',
-    title: 'Offline Mesh Expansion',
-    description: 'Field-hardened Bluetooth Low Energy multi-hop routing across low-cost Android devices and solar community relays.',
+    title: 'Offline Mesh Communication',
+    description: 'Stay connected even without internet or cellular network.',
   },
   {
     index: '04',
     title: 'Multilingual Smart Alerts',
-    description: 'Accessible voice and text flash-flood warnings in regional Indian languages for rural and coastal communities.',
+    description: 'Warnings delivered in every local language.',
   },
   {
     index: '05',
     title: 'Government Integration',
-    description: 'Standards-compliant data exchange designed for NDMA, SDMA, IMD, and CWC warning workflows.',
+    description: 'Unified response with NDMA, SDMA, CWC and local authorities.',
   },
   {
     index: '06',
-    title: 'Nationwide Coverage',
-    description: 'Scaled deployment across flood-prone districts from Himalayan foothills to eastern deltas and Western Ghats.',
+    title: 'Nationwide Expansion',
+    description: 'Deployment across all flood-prone regions of India.',
   },
 ];
 
 export const WORKFLOW_STEPS = [
-  { step: '01', label: 'Detect', detail: 'Collect weather, terrain, river gauge, and smartphone sensor inputs.' },
-  { step: '02', label: 'Predict', detail: 'Run Random Forest and LSTM models to estimate potential flood risk.' },
-  { step: '03', label: 'Alert', detail: 'Issue hyper-local warnings with severity tiers for affected areas.' },
-  { step: '04', label: 'Connect', detail: 'Maintain peer-to-peer BLE mesh relay when cellular networks fail.' },
-  { step: '05', label: 'SOS', detail: 'Citizens send emergency requests with GPS coordinates and battery status.' },
-  { step: '06', label: 'Respond', detail: 'NDRF and responders prioritize victims and coordinate rescue teams.' },
-  { step: '07', label: 'Synchronize', detail: 'Sync queued offline records to command servers when uplink returns.' },
+  { step: '01', label: 'Detect', detail: 'Barometer, accelerometer, light & weather telemetry inputs.' },
+  { step: '02', label: 'Predict', detail: 'Random Forest + LSTM forecast flood risk 1–72 hours ahead.' },
+  { step: '03', label: 'Alert', detail: 'Full-screen DND-bypass sirens & hyper-local evacuation timer.' },
+  { step: '04', label: 'Confirm', detail: 'Collapse/entrapment check (“Are you safe?” · 3+ phones).' },
+  { step: '05', label: 'SOS', detail: 'Auto-SOS with last GPS (15% battery auto-save) & triage.' },
+  { step: '06', label: 'Sync', detail: 'Encrypted BLE mesh relay (TTL=7 hops) to internet gateway.' },
+  { step: '07', label: 'Respond', detail: 'NDRF dashboard triage & 5-sec GPS breadcrumb rescue.' },
 ];

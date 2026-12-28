@@ -26,13 +26,13 @@ import { AdminPanelPage } from './pages/AdminPanelPage';
 import { AboutPage } from './pages/AboutPage';
 
 const ModuleRouter: React.FC = () => {
-  const { activeModule } = usePlatform();
+  const { activeModule, currentUser } = usePlatform();
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [activeModule]);
 
-  if (activeModule === 'home') {
+  if (!currentUser || activeModule === 'home') {
     return <HomePage />;
   }
 

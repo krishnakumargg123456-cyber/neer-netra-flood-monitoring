@@ -1240,7 +1240,7 @@ export const LiveFloodMapPage: React.FC = () => {
         )}
       </div>
 
-      {/* 3. Main Operational Split: MapLibre GIS Map + Compact Information Sidebar */}
+      {/* 3. Main Operational Split: Leaflet Satellite GIS Map + Compact Information Sidebar */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         <div className="lg:col-span-8 space-y-2.5">
           <IndiaGISMap
@@ -2122,7 +2122,7 @@ export const LiveFloodMapPage: React.FC = () => {
             <p className="text-[11px] text-[#525B54] dark:text-[#A8B9A0] flex items-start gap-1.5 pt-1">
               <Database className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <span>
-                Architecture note: Geographical vector/tile layers are cleanly decoupled from flood-risk classification files so production FastAPI + PostGIS services and live CWC telemetry endpoints can connect without modifying the MapLibre GL JS rendering engine.
+                Architecture note: Geographical vector/tile layers are cleanly decoupled from flood-risk classification files so production FastAPI + PostGIS services and live CWC telemetry endpoints can connect without modifying the Leaflet GIS rendering engine.
               </span>
             </p>
           </div>

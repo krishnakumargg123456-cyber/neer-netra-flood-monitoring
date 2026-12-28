@@ -10,9 +10,11 @@ import { FLOOD_RISK_PALETTE, getHistoricalRisk } from '../data/floodRiskOverlay'
  * historical flood-risk coloring, and live basin/alert indicators.
  */
 export const HeroLiveMapCard: React.FC = () => {
-  const { setActiveModule, setSelectedBasinId, basins, alerts, sosRequests } = usePlatform();
+  const { setActiveModule, openBasinOnMap, basins, alerts, sosRequests } = usePlatform();
   const mapDivRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
+  const callbacksRef = useRef({ setActiveModule, openBasinOnMap, basins });
+  callbacksRef.current = { setActiveModule, openBasinOnMap, basins };
   const [refreshTick, setRefreshTick] = useState(0);
   const [spinning, setSpinning] = useState(false);
   const [hoveredState, setHoveredState] = useState<{ name: string; risk: string } | null>(null);
@@ -106,7 +108,7 @@ export const HeroLiveMapCard: React.FC = () => {
                   });
                 },
                 click: () => {
-                  setActiveModule('map');
+                  callbacksRef.current.setActiveModule('map');
                 },
               });
             },
@@ -130,7 +132,7 @@ export const HeroLiveMapCard: React.FC = () => {
         }
 
         // Clickable flood basin markers synced with platform alerts & state
-        basins.forEach((b) => {
+        callbacksRef.current.basins.forEach((b) => {
           const fill =
             b.riskLevel === 'High' ? '#EF4444' : b.riskLevel === 'Moderate' ? '#F59E0B' : '#22C55E';
           L.circleMarker(b.coordinates, {
@@ -142,8 +144,7 @@ export const HeroLiveMapCard: React.FC = () => {
           })
             .bindTooltip(`${b.name} (${b.state}) · ${b.riskLevel} Risk`, { direction: 'top' })
             .on('click', () => {
-              setSelectedBasinId(b.id);
-              setActiveModule('map');
+              callbacksRef.current.openBasinOnMap(b.id);
             })
             .addTo(overlayGroup);
         });
@@ -166,7 +167,7 @@ export const HeroLiveMapCard: React.FC = () => {
       map.remove();
       mapInstanceRef.current = null;
     };
-  }, [basins, setActiveModule, setSelectedBasinId, refreshTick]);
+  }, [refreshTick]);
 
   const handleRefresh = () => {
     setSpinning(true);

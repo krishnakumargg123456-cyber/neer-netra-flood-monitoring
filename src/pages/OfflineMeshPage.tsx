@@ -1231,7 +1231,7 @@ export const OfflineMeshPage: React.FC = () => {
             ))}
           </ul>
           <p className="text-[10px] text-[#525B54] dark:text-[#98A89D] pt-2 border-t border-[#ECEAE1] dark:border-[#24362D]">
-            Production deployment requires end-to-end encryption, authentication, abuse prevention, and hardware-backed key management.
+            PDF Architecture Targets: Encrypted Mesh Relay &amp; Sync Layer (TTL=7 hops), Group Emergency Intercom / Walkie-Talkie, 0% → 92% estimated blackout network survival target, and automatic handoff to NDRF command dashboards. Production deployment requires end-to-end encryption and hardware-backed key management.
           </p>
         </section>
       </div>

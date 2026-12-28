@@ -1062,18 +1062,18 @@ export const NDRFDashboardPage: React.FC = () => {
             </h2>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-            <HealthCard label="FastAPI Backend" state="DISCONNECTED" note="Browser prototype active" />
-            <HealthCard label="PostgreSQL / PostGIS" state="UNAVAILABLE" note="LocalStorage used in demo" />
-            <HealthCard label="MapLibre GIS Engine" state="CONNECTED" note="OpenStreetMap tiles active" />
-            <HealthCard label="Weather Provider" state="DEMO" note="Live Open-Meteo on GIS map" />
-            <HealthCard label="CWC River Gauge Feed" state="UNAVAILABLE" note="API portal access required" />
+            <HealthCard label="FastAPI · 19 REST APIs" state="DISCONNECTED" note="Next.js 14 / Vercel Edge spec" />
+            <HealthCard label="Supabase / WebSockets" state="UNAVAILABLE" note="LocalStorage used in demo" />
+            <HealthCard label="GIS Radar (1,200+ Tiles)" state="CONNECTED" note="MapLibre + Leaflet offline spec" />
+            <HealthCard label="Weather & Telemetry APIs" state="DEMO" note="Tomorrow.io / NASA POWER spec" />
+            <HealthCard label="India-WRIS / CWC Gauges" state="UNAVAILABLE" note="API portal access required" />
             <HealthCard
-              label="Browser GPS API"
+              label="GPS Breadcrumbs (5-sec)"
               state={typeof navigator !== 'undefined' && navigator.geolocation ? 'CONNECTED' : 'UNAVAILABLE'}
               note="Consent required per session"
             />
-            <HealthCard label="Notification Service" state="DEMO" note="Client-side alert preview" />
-            <HealthCard label="BLE Mesh Gateway" state="DEMO" note="Proposed Android hardware" />
+            <HealthCard label="NDMA / SDMA / CWC Sync" state="DEMO" note="19 REST interoperability APIs" />
+            <HealthCard label="BLE Mesh Gateway (TTL=7)" state="DEMO" note="Proposed Android native relay" />
           </div>
         </section>
 

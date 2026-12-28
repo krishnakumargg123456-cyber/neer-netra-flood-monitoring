@@ -216,9 +216,9 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
             <SafeImage src={PHOTO_ASSETS.leafMacro} alt="" className="w-full h-full object-cover" />
           </div>
           <p className="relative font-display text-[12.5px] font-semibold text-[#183D32] dark:text-[#EEF2EE] leading-snug">
-            Together,
+            Towards a
             <br />
-            for a Safer India.
+            Flood-Resilient India.
           </p>
         </div>
       </div>
@@ -227,7 +227,14 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
       <div className="relative px-2.5 pb-3 pt-0.5 shrink-0">
         <button
           type="button"
-          onClick={() => setRoleMenuOpen((v) => !v)}
+          onClick={() => {
+            if (!currentUser) {
+              openAuthModal('login');
+              onNavigate?.();
+              return;
+            }
+            setRoleMenuOpen((v) => !v);
+          }}
           className="w-full p-2 rounded-xl border border-[#E7E8E1] dark:border-[#24362D] bg-[#FAFAF7] dark:bg-[#1A2921] flex items-center gap-2 hover:bg-[#F0EDE5] dark:hover:bg-[#22352B] transition-colors cursor-pointer"
         >
           {currentUser ? (
@@ -246,10 +253,10 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
           )}
           <div className="flex-1 min-w-0 text-left">
             <div className="text-[11.5px] font-semibold text-[#242824] dark:text-[#EEF2EE] truncate leading-tight">
-              {currentUser?.name || 'Guest Session'}
+              {currentUser?.name || 'Team CipherNova'}
             </div>
             <div className="text-[10px] text-[#525B54] dark:text-[#A8B9A0] truncate leading-tight">
-              {currentUser ? `${currentUser.role}${currentUser.authType === 'preview' ? ' · Preview' : ''}` : role}
+              {currentUser ? `${currentUser.role}${currentUser.authType === 'preview' ? ' · Preview' : ''}` : `${role} · SYNAPVERSE`}
             </div>
           </div>
           <ChevronDown className="w-3.5 h-3.5 text-[#525B54] dark:text-[#A8B9A0] shrink-0" />

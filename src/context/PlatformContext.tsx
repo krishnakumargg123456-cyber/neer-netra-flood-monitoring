@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import type {
   ModuleId,
   UserRole,
@@ -40,7 +40,32 @@ import {
 
 export type AuthModalMode = 'login' | 'register' | 'forgot';
 
-const STORAGE_KEY = 'neernetra_platform_state_v1';
+export interface PendingNavigation {
+  module: ModuleId;
+  basinId?: string;
+  focusMap?: boolean;
+}
+
+export const MODULE_LABELS: Record<ModuleId, string> = {
+  home: 'Home',
+  map: 'Live Flood Map',
+  prediction: 'AI Flood Prediction',
+  alerts: 'Smart Alert Centre',
+  mesh: 'Offline SOS Mesh',
+  sos: 'Emergency SOS',
+  rescue: 'Rescue Coordination',
+  ndrf: 'NDRF Command Dashboard',
+  routing: 'Safe Routing & Shelters',
+  sensors: 'Sensor Detection Engine',
+  monitoring: 'Background Monitoring',
+  community: 'Community Updates',
+  resources: 'Resources & Safety',
+  analytics: 'Analytics & Reports',
+  admin: 'Admin Panel',
+  about: 'About NeerNetra',
+};
+
+const STORAGE_KEY = 'neernetra_platform_state_v2';
 
 interface PersistedState {
   role: UserRole;
@@ -139,6 +164,8 @@ interface PlatformContextValue {
   selectedBasinId: string;
   setSelectedBasinId: (id: string) => void;
   pendingMapFocusBasinId: string | null;
+  pendingNavigation: PendingNavigation | null;
+  clearPendingNavigation: () => void;
   openBasinOnMap: (id: string) => void;
   clearPendingMapFocus: () => void;
   role: UserRole;
@@ -154,7 +181,7 @@ interface PlatformContextValue {
   authModalMode: AuthModalMode;
   setAuthModalOpen: (open: boolean) => void;
   openAuthModal: (mode?: AuthModalMode) => void;
-  setAuthSession: (user: AuthUser, rememberMe?: boolean, logLabel?: string) => void;
+  setAuthSession: (user: AuthUser, rememberMe?: boolean, logLabel?: string) => ModuleId | null;
   updateCurrentUserProfile: (user: AuthUser) => void;
   login: (email: string, role: UserRole, displayName?: string) => void;
   register: (name: string, email: string, role: UserRole) => void;
@@ -215,14 +242,57 @@ function nowHMS(): string {
 
 export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<PersistedState>(() => loadInitialState());
-  const [activeModule, setActiveModule] = useState<ModuleId>('home');
+  const [activeModule, setActiveModuleState] = useState<ModuleId>('home');
   const [selectedBasinId, setSelectedBasinId] = useState<string>('brahmaputra');
   const [pendingMapFocusBasinId, setPendingMapFocusBasinId] = useState<string | null>(null);
-  const openBasinOnMap = useCallback((id: string) => {
-    setSelectedBasinId(id);
-    setPendingMapFocusBasinId(id);
-    setActiveModule('map');
+  const [pendingNavigation, setPendingNavigationState] = useState<PendingNavigation | null>(null);
+  const pendingNavigationRef = useRef<PendingNavigation | null>(null);
+  const setPendingNavigation = useCallback((next: PendingNavigation | null) => {
+    pendingNavigationRef.current = next;
+    setPendingNavigationState(next);
   }, []);
+  const clearPendingNavigation = useCallback(() => {
+    pendingNavigationRef.current = null;
+    setPendingNavigationState(null);
+  }, []);
+
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => loadActiveAuthSession());
+  const currentUserRef = useRef<AuthUser | null>(currentUser);
+  currentUserRef.current = currentUser;
+
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<AuthModalMode>('login');
+
+  const openAuthModal = useCallback((mode: AuthModalMode = 'login') => {
+    setAuthModalMode(mode);
+    setAuthModalOpen(true);
+  }, []);
+
+  const setActiveModule = useCallback(
+    (m: ModuleId) => {
+      if (m !== 'home' && !currentUserRef.current) {
+        setPendingNavigation({ module: m });
+        openAuthModal('login');
+        return;
+      }
+      setActiveModuleState(m);
+    },
+    [openAuthModal, setPendingNavigation]
+  );
+
+  const openBasinOnMap = useCallback(
+    (id: string) => {
+      if (!currentUserRef.current) {
+        setPendingNavigation({ module: 'map', basinId: id, focusMap: true });
+        openAuthModal('login');
+        return;
+      }
+      setSelectedBasinId(id);
+      setPendingMapFocusBasinId(id);
+      setActiveModuleState('map');
+    },
+    [openAuthModal, setPendingNavigation]
+  );
   const clearPendingMapFocus = useCallback(() => setPendingMapFocusBasinId(null), []);
   const [sirenActive, setSirenActive] = useState(false);
   const [sirenAlertTitle, setSirenAlertTitle] = useState(
@@ -255,46 +325,58 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
   }, []);
 
-  const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => loadActiveAuthSession());
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState<AuthModalMode>('login');
+  const setAuthSession = useCallback(
+    (user: AuthUser, rememberMe = true, logLabel?: string): ModuleId | null => {
+      const normalized: AuthUser = {
+        ...user,
+        avatarInitials: user.avatarInitials || computeInitials(user.name),
+        rememberMe,
+      };
+      currentUserRef.current = normalized;
+      setCurrentUser(normalized);
+      persistActiveAuthSession(normalized, rememberMe);
+      if (normalized.primaryBasinId) {
+        setSelectedBasinId(normalized.primaryBasinId);
+      }
 
-  const openAuthModal = useCallback((mode: AuthModalMode = 'login') => {
-    setAuthModalMode(mode);
-    setAuthModalOpen(true);
-  }, []);
+      // Consume pending navigation captured when a logged-out user clicked on the homepage
+      const pending = pendingNavigationRef.current;
+      let redirectedTo: ModuleId | null = null;
+      if (pending) {
+        redirectedTo = pending.module;
+        if (pending.basinId) {
+          setSelectedBasinId(pending.basinId);
+          if (pending.focusMap) {
+            setPendingMapFocusBasinId(pending.basinId);
+          }
+        }
+        setActiveModuleState(pending.module);
+        clearPendingNavigation();
+      }
 
-  const setAuthSession = useCallback((user: AuthUser, rememberMe = true, logLabel?: string) => {
-    const normalized: AuthUser = {
-      ...user,
-      avatarInitials: user.avatarInitials || computeInitials(user.name),
-      rememberMe,
-    };
-    setCurrentUser(normalized);
-    persistActiveAuthSession(normalized, rememberMe);
-    if (normalized.primaryBasinId) {
-      setSelectedBasinId(normalized.primaryBasinId);
-    }
-    setState((prev) => ({
-      ...prev,
-      role: normalized.role,
-      logs: [
-        {
-          id: `LOG-${Math.floor(100 + Math.random() * 900)}`,
-          actor: normalized.name,
-          role: normalized.role,
-          action:
-            logLabel ||
-            (normalized.authType === 'preview'
-              ? `Started ${normalized.role} preview session`
-              : `Signed in to local account (${normalized.role})`),
-          module: 'Authentication',
-          timestamp: nowTimeIST(),
-        },
-        ...prev.logs.slice(0, 30),
-      ],
-    }));
-  }, []);
+      setState((prev) => ({
+        ...prev,
+        role: normalized.role,
+        logs: [
+          {
+            id: `LOG-${Math.floor(100 + Math.random() * 900)}`,
+            actor: normalized.name,
+            role: normalized.role,
+            action:
+              logLabel ||
+              (normalized.authType === 'preview'
+                ? `Started ${normalized.role} preview session`
+                : `Signed in to local account (${normalized.role})`),
+            module: 'Authentication',
+            timestamp: nowTimeIST(),
+          },
+          ...prev.logs.slice(0, 30),
+        ],
+      }));
+      return redirectedTo;
+    },
+    [clearPendingNavigation]
+  );
 
   const updateCurrentUserProfile = useCallback((user: AuthUser) => {
     setCurrentUser(user);
@@ -357,6 +439,9 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [setAuthSession]);
 
   const logout = useCallback(() => {
+    currentUserRef.current = null;
+    clearPendingNavigation();
+    setActiveModuleState('home');
     setCurrentUser((prev) => {
       if (prev) {
         setState((s) => ({
@@ -377,7 +462,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return null;
     });
     clearActiveAuthSession();
-  }, []);
+  }, [clearPendingNavigation]);
 
   useEffect(() => {
     try {
@@ -393,7 +478,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       logs: [
         {
           id: `LOG-${Math.floor(100 + Math.random() * 900)}`,
-          actor: prev.role === 'Admin' ? 'Priyanka Kumari' : `${prev.role} Session`,
+          actor: prev.role === 'Admin' ? 'Krishna Gupta' : prev.role === 'Authority' ? 'Minakshi Mishra' : `${prev.role} Session`,
           role: prev.role,
           action,
           module,
@@ -404,28 +489,43 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }));
   }, []);
 
-  const setRole = useCallback((role: UserRole) => {
-    setState((prev) => ({
-      ...prev,
-      role,
-      logs: [
-        {
-          id: `LOG-${Math.floor(100 + Math.random() * 900)}`,
-          actor: 'Session Switcher',
-          role,
-          action: `Switched active prototype role to ${role}`,
-          module: 'Access Control',
-          timestamp: nowTimeIST(),
-        },
-        ...prev.logs.slice(0, 30),
-      ],
-    }));
-  }, []);
+  const setRole = useCallback(
+    (role: UserRole) => {
+      if (!currentUserRef.current) {
+        openAuthModal('login');
+        return;
+      }
+      setState((prev) => ({
+        ...prev,
+        role,
+        logs: [
+          {
+            id: `LOG-${Math.floor(100 + Math.random() * 900)}`,
+            actor: 'Session Switcher',
+            role,
+            action: `Switched active prototype role to ${role}`,
+            module: 'Access Control',
+            timestamp: nowTimeIST(),
+          },
+          ...prev.logs.slice(0, 30),
+        ],
+      }));
+    },
+    [openAuthModal]
+  );
 
-  const triggerSiren = useCallback((title?: string) => {
-    if (title) setSirenAlertTitle(title);
-    setSirenActive(true);
-  }, []);
+  const triggerSiren = useCallback(
+    (title?: string) => {
+      if (!currentUserRef.current) {
+        setPendingNavigation({ module: 'alerts' });
+        openAuthModal('login');
+        return;
+      }
+      if (title) setSirenAlertTitle(title);
+      setSirenActive(true);
+    },
+    [openAuthModal, setPendingNavigation]
+  );
 
   const addSOSRequest = useCallback(
     (req: Omit<SOSRequest, 'id' | 'submittedAt' | 'status' | 'gpsBreadcrumbs'>): SOSRequest => {
@@ -1045,6 +1145,8 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         selectedBasinId,
         setSelectedBasinId,
         pendingMapFocusBasinId,
+        pendingNavigation,
+        clearPendingNavigation,
         openBasinOnMap,
         clearPendingMapFocus,
         role: state.role,

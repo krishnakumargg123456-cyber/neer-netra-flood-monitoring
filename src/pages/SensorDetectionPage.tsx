@@ -1066,6 +1066,29 @@ export const SensorDetectionPage: React.FC = () => {
 
       {/* 7. FINAL SAFETY NOTICE */}
       <section className="space-y-4 pt-4 border-t border-[#E7E8E1] dark:border-[#24362D]">
+        <div className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div className="p-3 rounded-lg bg-[#FAFAF7] dark:bg-[#101915] border border-[#E7E8E1] dark:border-[#24362D]">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-[#525B54] dark:text-[#A8B9A0]">Barometer Trigger (PDF Spec)</div>
+            <div className="text-base font-bold text-[#183D32] dark:text-[#EEF2EE] mt-0.5 tabular-nums">&gt; 3 hPa Drop</div>
+            <p className="text-[11px] text-[#525B54] dark:text-[#96A69A] mt-0.5">Flags rapid storm / pressure drop for corroboration.</p>
+          </div>
+          <div className="p-3 rounded-lg bg-[#FAFAF7] dark:bg-[#101915] border border-[#E7E8E1] dark:border-[#24362D]">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-[#525B54] dark:text-[#A8B9A0]">Shock / Impact Trigger (PDF Spec)</div>
+            <div className="text-base font-bold text-[#183D32] dark:text-[#EEF2EE] mt-0.5 tabular-nums">&gt; 3.5G Shock</div>
+            <p className="text-[11px] text-[#525B54] dark:text-[#96A69A] mt-0.5">Collapse &amp; entrapment detection (auto-confirm).</p>
+          </div>
+          <div className="p-3 rounded-lg bg-[#FAFAF7] dark:bg-[#101915] border border-[#E7E8E1] dark:border-[#24362D]">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-[#525B54] dark:text-[#A8B9A0]">Crowd Confirmation (PDF Spec)</div>
+            <div className="text-base font-bold text-[#183D32] dark:text-[#EEF2EE] mt-0.5">“Are you safe?”</div>
+            <p className="text-[11px] text-[#525B54] dark:text-[#96A69A] mt-0.5">Cross-checked across 3+ nearby phones.</p>
+          </div>
+          <div className="p-3 rounded-lg bg-[#FAFAF7] dark:bg-[#101915] border border-[#E7E8E1] dark:border-[#24362D]">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-[#525B54] dark:text-[#A8B9A0]">Auto-SOS Fail-Safe (PDF Spec)</div>
+            <div className="text-base font-bold text-[#183D32] dark:text-[#EEF2EE] mt-0.5 tabular-nums">15% Battery Save</div>
+            <p className="text-[11px] text-[#525B54] dark:text-[#96A69A] mt-0.5">Shares 5-sec GPS breadcrumbs to NDRF triage.</p>
+          </div>
+        </div>
+
         <div className="p-5 rounded-xl bg-[#FFFBEB] dark:bg-[#2A2211] border border-[#FDE68A] dark:border-[#5C491D] flex items-start gap-3 text-xs text-[#92400E] dark:text-[#FCD34D]">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <div className="space-y-1 leading-relaxed">

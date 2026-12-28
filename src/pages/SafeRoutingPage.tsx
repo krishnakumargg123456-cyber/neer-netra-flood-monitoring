@@ -1841,7 +1841,7 @@ export const SafeRoutingPage: React.FC = () => {
             Find Designated Shelters. Understand Geographic Risks. Stay Informed.
           </p>
           <p className="text-xs text-[#525B54] dark:text-[#A8B9A0]">
-            NeerNetra · Predict. Protect. Prepare. · Team CipherNova
+            NeerNetra · Predict. Protect. Prepare. · Team CipherNova · Offline target: 1,200+ pre-bundled vector map tiles (Citizen APK)
           </p>
         </div>
       </section>

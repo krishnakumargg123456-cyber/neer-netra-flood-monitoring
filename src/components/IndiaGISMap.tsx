@@ -909,7 +909,9 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
         .addTo(group);
     });
 
-    sosRequests.forEach((s) => {
+    sosRequests
+      .filter((s) => s.lat !== 0 || s.lng !== 0)
+      .forEach((s) => {
       L.circleMarker([s.lat, s.lng], {
         pane: 'markersPane',
         radius: 11,

@@ -24,7 +24,7 @@ import {
   Sparkles,
   User,
 } from 'lucide-react';
-import { usePlatform } from '../context/PlatformContext';
+import { MODULE_LABELS, usePlatform } from '../context/PlatformContext';
 import { NeerNetraLogo } from './ui/NeerNetraLogo';
 import { SafeImage } from './ui/Shared';
 import { PHOTO_ASSETS } from '../data/neernetraData';
@@ -89,6 +89,8 @@ export const AuthModal: React.FC = () => {
     setRole,
     setActiveModule,
     openBasinOnMap,
+    pendingNavigation,
+    clearPendingNavigation,
   } = usePlatform();
 
   const [mode, setMode] = useState<ViewMode>('login');
@@ -102,6 +104,7 @@ export const AuthModal: React.FC = () => {
   const [notice, setNotice] = useState<string | null>(null);
   const [createdUserName, setCreatedUserName] = useState<string>('');
   const [createdBasinId, setCreatedBasinId] = useState<string>('');
+  const [redirectedModule, setRedirectedModule] = useState<ModuleId | null>(null);
 
   // Login form state
   const [loginEmail, setLoginEmail] = useState('');
@@ -120,9 +123,9 @@ export const AuthModal: React.FC = () => {
   const [regRole, setRegRole] = useState<UserRole>(role || 'Citizen');
   const [regOrg, setRegOrg] = useState('');
   const [regBadge, setRegBadge] = useState('');
-  const [regState, setRegState] = useState('Bihar');
+  const [regState, setRegState] = useState('Uttar Pradesh');
   const [regDistrict, setRegDistrict] = useState('');
-  const [regBasinId, setRegBasinId] = useState('kosi');
+  const [regBasinId, setRegBasinId] = useState('yamuna-delhi');
   const [regPhone, setRegPhone] = useState('');
   const [regEmergency, setRegEmergency] = useState('');
   const [regAlertsOptIn, setRegAlertsOptIn] = useState(true);
@@ -156,6 +159,15 @@ export const AuthModal: React.FC = () => {
   const [deletePwd, setDeletePwd] = useState('');
 
   const wasOpenRef = useRef(false);
+  const autoRedirectTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (autoRedirectTimerRef.current) {
+        window.clearTimeout(autoRedirectTimerRef.current);
+      }
+    };
+  }, []);
 
   // Sync mode only when modal transitions from closed -> open
   useEffect(() => {
@@ -169,6 +181,7 @@ export const AuthModal: React.FC = () => {
     setCodeCopied(false);
     setDeleteOpen(false);
     setDeletePwd('');
+    setRedirectedModule(null);
 
     if (!currentUser) {
       setMode(authModalMode || 'login');
@@ -240,6 +253,10 @@ export const AuthModal: React.FC = () => {
   };
 
   const handleClose = () => {
+    if (autoRedirectTimerRef.current) {
+      window.clearTimeout(autoRedirectTimerRef.current);
+      autoRedirectTimerRef.current = null;
+    }
     setLoginPassword('');
     setRegPassword('');
     setRegConfirm('');
@@ -249,6 +266,8 @@ export const AuthModal: React.FC = () => {
     setNewPwd('');
     setNewPwdConfirm('');
     setDeletePwd('');
+    setRedirectedModule(null);
+    clearPendingNavigation();
     setAuthModalOpen(false);
   };
 
@@ -350,10 +369,19 @@ export const AuthModal: React.FC = () => {
       }
       setCreatedUserName(result.data.name);
       setCreatedBasinId(result.data.primaryBasinId || '');
-      setAuthSession(result.data, rememberMe, `Created local account (${result.data.role})`);
+      const target = setAuthSession(result.data, rememberMe, `Created local account (${result.data.role})`);
+      setRedirectedModule(target);
       setRegPassword('');
       setRegConfirm('');
       setMode('success');
+      if (target) {
+        if (autoRedirectTimerRef.current) window.clearTimeout(autoRedirectTimerRef.current);
+        autoRedirectTimerRef.current = window.setTimeout(() => {
+          autoRedirectTimerRef.current = null;
+          setRedirectedModule(null);
+          setAuthModalOpen(false);
+        }, 1200);
+      }
     } finally {
       setBusy(false);
     }
@@ -649,6 +677,16 @@ export const AuthModal: React.FC = () => {
 
           {/* Scrollable Form Body */}
           <div className="flex-1 overflow-y-auto px-5 sm:px-8 py-5 sm:py-6">
+            {/* Contextual redirect notice when triggered from homepage */}
+            {!showAccountHub && mode !== 'success' && pendingNavigation && (
+              <div className="mb-4 flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#E8F0E7] dark:bg-[#1E3328] border border-[#CFE0CE] dark:border-[#30503E] text-xs text-[#183D32] dark:text-[#C8E6D2] leading-relaxed">
+                <Lock className="w-4 h-4 shrink-0 mt-0.5 text-[#183D32] dark:text-[#A8D1B5]" />
+                <span>
+                  Sign in or create an account to open <strong>{MODULE_LABELS[pendingNavigation.module]}</strong>. You will continue automatically after signing in.
+                </span>
+              </div>
+            )}
+
             {/* Inline Error / Success Feedback */}
             {error && (
               <div
@@ -679,7 +717,9 @@ export const AuthModal: React.FC = () => {
                   </div>
                   <div className="space-y-1 max-w-sm">
                     <p className="text-sm font-medium text-[#242824] dark:text-[#EEF2EE]">
-                      Your NeerNetra profile is saved and signed in.
+                      {redirectedModule
+                        ? `Account created — opening ${MODULE_LABELS[redirectedModule]}...`
+                        : 'Your NeerNetra profile is saved and signed in.'}
                     </p>
                     <p className="text-xs text-[#525B54] dark:text-[#A8B9A0] leading-relaxed">
                       Stored locally on this browser with a salted password hash.
@@ -689,7 +729,7 @@ export const AuthModal: React.FC = () => {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
-                  {createdBasinId && (
+                  {createdBasinId && !redirectedModule && (
                     <button
                       type="button"
                       onClick={() => {
@@ -706,10 +746,12 @@ export const AuthModal: React.FC = () => {
                     type="button"
                     onClick={handleClose}
                     className={`py-2.5 px-4 rounded-xl bg-[#183D32] hover:bg-[#112D24] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer ${
-                      createdBasinId ? '' : 'sm:col-span-2'
+                      createdBasinId && !redirectedModule ? '' : 'sm:col-span-2'
                     }`}
                   >
-                    <span>Continue to NeerNetra</span>
+                    <span>
+                      {redirectedModule ? `Continue to ${MODULE_LABELS[redirectedModule]}` : 'Continue to NeerNetra'}
+                    </span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -1366,7 +1408,7 @@ export const AuthModal: React.FC = () => {
                             autoFocus
                             value={regName}
                             onChange={(e) => setRegName(e.target.value)}
-                            placeholder="Priyanka Kumari"
+                            placeholder="Krishna Gupta"
                             className={INPUT_CLS}
                             required
                           />

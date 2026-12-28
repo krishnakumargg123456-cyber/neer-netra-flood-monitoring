@@ -26,6 +26,7 @@ import {
   FileSpreadsheet,
 } from 'lucide-react';
 import { HISTORICAL_ANALYTICS } from '../data/neernetraData';
+import { IMPACT_COMPARISON_DATA } from '../data/pdfContent';
 import { usePlatform } from '../context/PlatformContext';
 import {
   ANALYTICS_MODULE_LINKS,
@@ -1143,6 +1144,53 @@ export const AnalyticsReportsPage: React.FC = () => {
                 {item.detail}
               </p>
             </button>
+          ))}
+        </div>
+      </section>
+
+      {/* PDF Pitch Deck Impact Benchmarks */}
+      <section className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+          <div>
+            <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#183D32] dark:text-[#EEF2EE]">
+              Estimated Impact: Status Quo vs. NeerNetra
+            </h2>
+            <p className="text-xs text-[#525B54] dark:text-[#C5D1C7]">
+              Target impact benchmarks from the NeerNetra project deck (12 river basins · ~4.92 lakh citizens · 19 REST APIs).
+            </p>
+          </div>
+          <span className="text-[10.5px] font-semibold text-[#92400E] dark:text-[#FCD34D] shrink-0">
+            DECK TARGETS
+          </span>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          {IMPACT_COMPARISON_DATA.map((row) => (
+            <div
+              key={row.metric}
+              className="rounded-xl bg-[#FAFAF7] dark:bg-[#101915] border border-[#E7E8E1] dark:border-[#24362D] p-4 space-y-2.5"
+            >
+              <div className="text-xs font-bold text-[#183D32] dark:text-[#EEF2EE]">{row.metric}</div>
+              <div className="space-y-1.5 text-[11px]">
+                <div>
+                  <div className="flex justify-between text-[#525B54] dark:text-[#A8B9A0] mb-0.5">
+                    <span>Status Quo</span>
+                    <span className="tabular-nums font-semibold">{row.statusQuoLabel}</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-[#E7E8E1] dark:bg-[#24362D] overflow-hidden">
+                    <div className="h-full rounded-full bg-[#94A3B8]" style={{ width: `${row.statusQuo}%` }} />
+                  </div>
+                </div>
+                <div>
+                  <div className="flex justify-between text-[#183D32] dark:text-[#A8D1B5] mb-0.5">
+                    <span>With NeerNetra</span>
+                    <span className="tabular-nums font-bold">{row.neerNetraLabel}</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-[#E7E8E1] dark:bg-[#24362D] overflow-hidden">
+                    <div className="h-full rounded-full bg-[#188052]" style={{ width: `${row.withNeerNetra}%` }} />
+                  </div>
+                </div>
+              </div>
+            </div>
           ))}
         </div>
       </section>
