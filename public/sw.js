@@ -2,7 +2,7 @@
  * Pre-caches core shell & bundled India GeoJSON datasets so flood boundaries remain
  * viewable during intermittent connectivity. Live weather/radar APIs stay network-first.
  */
-const CACHE_VERSION = 'neernetra-static-v1';
+const CACHE_VERSION = 'neernetra-static-v2';
 const PRECACHE_URLS = [
   '/',
   '/index.html',

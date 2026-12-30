@@ -21,6 +21,7 @@ import {
   LogOut,
   UserPlus,
   X,
+  Presentation,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import { PHOTO_ASSETS } from '../data/neernetraData';
@@ -84,12 +85,27 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
     currentUser,
     openAuthModal,
     logout,
+    setPitchModeOpen,
   } = usePlatform();
   const t = UI_TEXT[language];
 
   const isOnExtraModule = EXTRA_MODULES.some((m) => m.id === activeModule);
   const [moreOpen, setMoreOpen] = useState(isOnExtraModule);
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
+  const [isOnline, setIsOnline] = useState(
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+
+  useEffect(() => {
+    const on = () => setIsOnline(true);
+    const off = () => setIsOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
 
   useEffect(() => {
     if (isOnExtraModule) {
@@ -209,20 +225,32 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
         </div>
       </nav>
 
-      {/* Bottom Environmental Banner */}
-      <div className="px-3 pb-2.5 shrink-0">
-        <div className="relative rounded-xl overflow-hidden border border-[#DCE5DA] dark:border-[#24362D] bg-gradient-to-br from-[#F4F7F2] via-[#E8EFE4] to-[#DCE7D6] dark:from-[#1B2C23] dark:to-[#132019] px-3 py-3.5 text-center">
-          <div
-            aria-hidden="true"
-            className="absolute -top-2 -right-2 w-9 h-9 rounded-bl-full overflow-hidden opacity-75"
-          >
-            <SafeImage src={PHOTO_ASSETS.leafMacro} alt="" className="w-full h-full object-cover" />
-          </div>
-          <p className="relative font-display text-[12.5px] font-semibold text-[#183D32] dark:text-[#EEF2EE] leading-snug">
-            {t.sidebarTaglineTop}
-            <br />
-            {t.sidebarTaglineBottom}
-          </p>
+      {/* Overview Deck Secondary Action */}
+      <div className="px-3 pb-2 shrink-0">
+        <button
+          type="button"
+          onClick={() => {
+            setPitchModeOpen(true);
+            onNavigate?.();
+          }}
+          className="w-full py-1.5 px-3 rounded-lg border border-[#DCE0D8] dark:border-[#283E33] bg-[#FAFAF7] dark:bg-[#182620] hover:bg-[#E8F0E7] dark:hover:bg-[#1F352A] text-[#183D32] dark:text-[#DCE5DD] text-[11.5px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+        >
+          <Presentation className="w-3.5 h-3.5 text-[#525B54] dark:text-[#A8B9A0] shrink-0" />
+          <span>Overview Deck</span>
+        </button>
+      </div>
+
+      {/* Subtle Real Connection Status */}
+      <div className="px-3 pb-2 shrink-0">
+        <div className="rounded-lg border border-[#E7E8E1] dark:border-[#24362D] bg-[#F6F7F4] dark:bg-[#0F1914] px-2.5 py-2 flex items-center justify-between text-[10px] font-mono">
+          <span className="inline-flex items-center gap-1.5 text-[#39423B] dark:text-[#C5D1C7]">
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-[#16A34A]' : 'bg-[#D97706]'}`}
+              aria-hidden="true"
+            />
+            {isOnline ? 'NET ONLINE' : 'OFFLINE MODE'}
+          </span>
+          <span className="text-[#667068] dark:text-[#8EA292]">v2.4</span>
         </div>
       </div>
 
@@ -259,7 +287,7 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
               {currentUser?.name || 'Team CipherNova'}
             </div>
             <div className="text-[10px] text-[#525B54] dark:text-[#A8B9A0] truncate leading-tight">
-              {currentUser ? `${currentUser.role}${currentUser.authType === 'preview' ? ' · Preview' : ''}` : `${role} · SYNAPVERSE`}
+              {currentUser ? `${currentUser.role}${currentUser.authType === 'preview' ? ' · Preview' : ''}` : `${role} · Team CipherNova`}
             </div>
           </div>
           <ChevronDown className="w-3.5 h-3.5 text-[#525B54] dark:text-[#A8B9A0] shrink-0" />

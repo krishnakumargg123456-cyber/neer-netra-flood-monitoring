@@ -1408,7 +1408,7 @@ export const AuthModal: React.FC = () => {
                             autoFocus
                             value={regName}
                             onChange={(e) => setRegName(e.target.value)}
-                            placeholder="Krishna Gupta"
+                            placeholder="Your full name"
                             className={INPUT_CLS}
                             required
                           />

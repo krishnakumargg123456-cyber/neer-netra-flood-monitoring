@@ -26,6 +26,7 @@ import {
   Waves,
   CornerDownLeft,
   X,
+  Presentation,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import { NAV_LABELS } from '../data/i18n';
@@ -63,6 +64,7 @@ export const CommandPalette: React.FC = () => {
   const {
     commandPaletteOpen,
     setCommandPaletteOpen,
+    setPitchModeOpen,
     setActiveModule,
     openBasinOnMap,
     basins,
@@ -128,6 +130,17 @@ export const CommandPalette: React.FC = () => {
         },
       })),
       {
+        id: 'act-pitch',
+        group: 'Quick Actions',
+        label: 'Open Jury Pitch Mode (9-Slide Interactive Deck)',
+        subtitle: 'Team CipherNova interactive overview deck',
+        icon: Presentation,
+        onSelect: () => {
+          close();
+          setPitchModeOpen(true);
+        },
+      },
+      {
         id: 'act-siren',
         group: 'Quick Actions',
         label: 'Test Emergency Siren (Audio & Lock Alert)',
@@ -191,6 +204,7 @@ export const CommandPalette: React.FC = () => {
     theme,
     currentUser,
     setCommandPaletteOpen,
+    setPitchModeOpen,
     setActiveModule,
     openBasinOnMap,
     triggerSiren,

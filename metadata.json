@@ -1,6 +1,6 @@
 {
-  "name": "Remix NeerNetra",
-  "description": "AI-powered flash flood prediction, offline BLE mesh communication, and disaster management platform by CipherNova.",
+  "name": "NeerNetra — Team CipherNova",
+  "description": "AI-powered flash flood prediction (1–72h RF + LSTM), 7-hop offline BLE mesh survival grid, and NDRF rescue coordination platform by Team CipherNova.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

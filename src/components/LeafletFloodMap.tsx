@@ -305,7 +305,7 @@ export const LeafletFloodMap: React.FC<LeafletFloodMapProps> = ({
   ]);
 
   return (
-    <div className={`relative w-full ${heightClass} rounded-lg overflow-hidden border border-[#DCDAD0] bg-[#E6ECE6]`}>
+    <div className={`relative w-full ${heightClass} rounded-lg overflow-hidden border border-[#E7E8E1] dark:border-[#24362D] bg-[#E6ECE6] dark:bg-[#13221B]`}>
       <div ref={containerRef} className="w-full h-full" />
     </div>
   );

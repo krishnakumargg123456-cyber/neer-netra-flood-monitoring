@@ -313,7 +313,7 @@ export const CommunityUpdatesMap: React.FC<CommunityUpdatesMapProps> = ({
               type="button"
               onClick={() => mapRef.current?.zoomIn()}
               aria-label="Zoom in"
-              className="w-8 h-8 flex items-center justify-center text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] border-b border-[#E7E8E1] dark:border-[#24362D] cursor-pointer"
+              className="w-8 h-8 flex items-center justify-center text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] border-b border-[#E7E8E1] dark:border-[#24362D] cursor-pointer"
             >
               <Plus className="w-4 h-4" />
             </button>
@@ -321,7 +321,7 @@ export const CommunityUpdatesMap: React.FC<CommunityUpdatesMapProps> = ({
               type="button"
               onClick={() => mapRef.current?.zoomOut()}
               aria-label="Zoom out"
-              className="w-8 h-8 flex items-center justify-center text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] cursor-pointer"
+              className="w-8 h-8 flex items-center justify-center text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] cursor-pointer"
             >
               <Minus className="w-4 h-4" />
             </button>
@@ -330,7 +330,7 @@ export const CommunityUpdatesMap: React.FC<CommunityUpdatesMapProps> = ({
             type="button"
             onClick={() => mapRef.current?.flyTo({ center: [84.6, 23.2], zoom: 4.4, duration: 750 })}
             aria-label="Reset map"
-            className="w-8 h-8 rounded-lg bg-white dark:bg-[#16221C] border border-[#DCDAD0] dark:border-[#24362D] flex items-center justify-center text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] shadow-sm cursor-pointer"
+            className="w-8 h-8 rounded-lg bg-white dark:bg-[#16221C] border border-[#DCDAD0] dark:border-[#24362D] flex items-center justify-center text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] shadow-sm cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>

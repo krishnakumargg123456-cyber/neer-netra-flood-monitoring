@@ -88,7 +88,7 @@ export const HomeTopBar: React.FC = () => {
   ];
 
   return (
-    <header className="sticky top-0 z-40 bg-[#F8F7F2]/95 backdrop-blur-sm border-b border-[#DCDAD0]">
+    <header className="sticky top-0 z-40 bg-[#FAFAF7]/95 dark:bg-[#101915]/95 backdrop-blur-sm border-b border-[#E7E8E1] dark:border-[#24362D]">
       <div className="max-w-[1280px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-8">
         {/* Zone 1: Single text element wordmark */}
         <button
@@ -134,7 +134,7 @@ export const HomeTopBar: React.FC = () => {
       </div>
 
       {mobileMenuOpen && (
-        <div className="md:hidden bg-white border-t border-[#DCDAD0] px-5 py-4 space-y-3 max-h-[75vh] overflow-y-auto">
+        <div className="md:hidden bg-white dark:bg-[#131E18] border-t border-[#E7E8E1] dark:border-[#24362D] px-5 py-4 space-y-3 max-h-[75vh] overflow-y-auto">
           {NAV_GROUPS.map((group) => (
             <div key={group.label}>
               <div className="text-xs font-semibold text-[#5E7361] mb-1.5">{group.label}</div>
@@ -298,7 +298,7 @@ export const WorkspaceShell: React.FC<{ children: React.ReactNode }> = ({ childr
             <button
               type="button"
               onClick={() => triggerSiren()}
-              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#991B1B] border border-[#FECACA] bg-[#FEF2F2] rounded-full hover:bg-[#FEE2E2] transition-colors whitespace-nowrap cursor-pointer"
+              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#991B1B] dark:text-[#FCA5A5] border border-[#FECACA] dark:border-[#7F1D1D] bg-[#FEF2F2] dark:bg-[#2F1616] rounded-full hover:bg-[#FEE2E2] dark:hover:bg-[#3F1E1E] transition-colors whitespace-nowrap cursor-pointer"
             >
               <Volume2 className="w-3.5 h-3.5" />
               {t.testSiren}

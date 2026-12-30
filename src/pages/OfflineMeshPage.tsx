@@ -28,6 +28,7 @@ import {
   MapPin,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
+import { LiveCrossTabMeshPanel } from '../components/LiveCrossTabMeshPanel';
 import type { MeshMessage, ModuleId, SOSCategory } from '../types';
 
 interface SimDevice {
@@ -489,6 +490,9 @@ export const OfflineMeshPage: React.FC = () => {
         </div>
       </div>
 
+      {/* LIVE Cross-Tab BroadcastChannel Mesh Transceiver */}
+      <LiveCrossTabMeshPanel />
+
       {/* 3. HARDWARE TRANSPARENCY BANNER */}
       <div className="bg-[#F0EDE5] dark:bg-[#1B2B23] border border-[#DDD7C9] dark:border-[#2D4438] rounded-xl p-4 space-y-3">
         <div className="flex items-start gap-3">
@@ -784,7 +788,7 @@ export const OfflineMeshPage: React.FC = () => {
                     className={`py-1.5 text-xs font-semibold rounded border cursor-pointer tabular-nums ${
                       maxHops === h
                         ? 'bg-[#183D32] text-[#FAFAF7] border-[#183D32]'
-                        : 'bg-[#FAFAF7] dark:bg-[#101915] border-[#E7E8E1] dark:border-[#24362D] text-[#242824] dark:text-[#DCE6DE] hover:bg-[#F0EDE5]'
+                        : 'bg-[#FAFAF7] dark:bg-[#101915] border-[#E7E8E1] dark:border-[#24362D] text-[#242824] dark:text-[#DCE6DE] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128]'
                     }`}
                   >
                     {h}

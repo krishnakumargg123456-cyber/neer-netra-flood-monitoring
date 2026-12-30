@@ -492,7 +492,7 @@ export const ResourcesSafetyPage: React.FC = () => {
                     type="button"
                     onClick={() => handleCopyNumber(c.org, c.num)}
                     aria-label={`Copy ${c.org} number`}
-                    className="p-1.5 rounded border border-[#DCDAD0] dark:border-[#2A3F34] hover:bg-[#F0EDE5] cursor-pointer"
+                    className="p-1.5 rounded border border-[#DCDAD0] dark:border-[#2A3F34] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] cursor-pointer"
                   >
                     {copiedKey === c.org ? <Check className="w-3.5 h-3.5 text-[#15803D]" /> : <Copy className="w-3.5 h-3.5" />}
                   </button>
@@ -722,7 +722,7 @@ export const ResourcesSafetyPage: React.FC = () => {
             <button
               type="button"
               onClick={() => window.print()}
-              className="px-4 py-2 rounded-lg bg-[#F0EDE5] dark:bg-[#1F3128] border border-[#DCDAD0] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-[#F0EDE5] dark:bg-[#1F3128] border border-[#DCDAD0] dark:border-[#2A3F34] hover:bg-[#E5E1D6] dark:hover:bg-[#274335] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               Print Emergency Plan
@@ -801,7 +801,7 @@ export const ResourcesSafetyPage: React.FC = () => {
             <button
               type="button"
               onClick={() => window.print()}
-              className="px-3 py-2 rounded-lg border border-[#DCDAD0] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-2 rounded-lg border border-[#DCDAD0] dark:border-[#2A3F34] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" /> Print Guide
             </button>
@@ -815,10 +815,10 @@ export const ResourcesSafetyPage: React.FC = () => {
           NeerNetra provides disaster preparedness information and technology-assisted awareness. Official evacuation instructions and emergency decisions must come from authorized disaster-management authorities.
         </p>
         <div className="flex flex-wrap gap-2 text-[10.5px] font-bold">
-          <span className="px-2 py-0.5 rounded bg-white dark:bg-[#1F3128] border border-[#DCDAD0]">General Safety Guidance</span>
-          <span className="px-2 py-0.5 rounded bg-[#DBEAFE] text-[#1E3A8A]">Official Government Instructions</span>
-          <span className="px-2 py-0.5 rounded bg-[#FEF3C7] text-[#92400E]">Community Observations</span>
-          <span className="px-2 py-0.5 rounded bg-[#E8F0E7] text-[#183D32]">AI-Based Risk Information (Prototype)</span>
+          <span className="px-2 py-0.5 rounded bg-white dark:bg-[#1F3128] border border-[#DCDAD0] dark:border-[#2A3F34] text-[#183D32] dark:text-[#EEF2EE]">General Safety Guidance</span>
+          <span className="px-2 py-0.5 rounded bg-[#DBEAFE] dark:bg-[#152842] text-[#1E3A8A] dark:text-[#93C5FD]">Official Government Instructions</span>
+          <span className="px-2 py-0.5 rounded bg-[#FEF3C7] dark:bg-[#362912] text-[#92400E] dark:text-[#FCD34D]">Community Observations</span>
+          <span className="px-2 py-0.5 rounded bg-[#E8F0E7] dark:bg-[#1C3528] text-[#183D32] dark:text-[#A8D1B5]">AI-Based Risk Information (Prototype)</span>
         </div>
       </footer>
     </div>

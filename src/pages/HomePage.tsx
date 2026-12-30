@@ -6,32 +6,36 @@ import {
   Sun,
   Moon,
   ArrowRight,
-  Waves,
-  Clock,
   Menu,
-  Globe,
-  Cpu,
-  Handshake,
   LogIn,
-  Lock,
-  Radio,
   AlertTriangle,
   ExternalLink,
   Languages,
+  Github,
+  Shield,
+  Volume2,
+  Activity,
+  Smartphone,
+  Navigation,
+  Lock,
+  Clock,
+  Presentation,
+  Globe,
+  Cpu,
+  Handshake,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import { UI_TEXT } from '../data/i18n';
 import { PHOTO_ASSETS } from '../data/neernetraData';
-import {
-  CORE_PYRAMID_FEATURES,
-  HACKATHON_META,
-  HEADLINE_STATS,
-  PROBLEM_SOLUTIONS,
-  RISK_VS_SOLUTION,
-  SYSTEM_NARRATIVE,
-} from '../data/pdfContent';
+import { HACKATHON_META } from '../data/pdfContent';
 import { HeroLiveMapCard } from '../components/HeroLiveMapCard';
 import { CitizenAppShowcase } from '../components/CitizenAppShowcase';
+import { LiveBasinPulse } from '../components/LiveBasinPulse';
+import { LiveIntelligenceDesk } from '../components/LiveIntelligenceDesk';
+import { InteractiveFeatureStudio } from '../components/InteractiveFeatureStudio';
+import { LiveCrossTabMeshPanel } from '../components/LiveCrossTabMeshPanel';
+import { ModuleExplorerGrid } from '../components/ModuleExplorerGrid';
+import { AnimatedCounter, ScrollReveal } from '../components/ShowcaseMotion';
 import { UnifiedSidebar } from '../components/UnifiedSidebar';
 import { SafeImage } from '../components/ui/Shared';
 import type { ModuleId } from '../types';
@@ -51,8 +55,20 @@ const FEATURE_DIRECTORY: { label: string; module: ModuleId; category: string }[]
   { label: 'Resources & Safety', module: 'resources', category: 'Preparedness' },
   { label: 'Analytics & Reports', module: 'analytics', category: 'Reports' },
   { label: 'Admin Panel', module: 'admin', category: 'Admin' },
-  { label: 'About & Future Roadmap', module: 'about', category: 'Mission' },
+  { label: 'About & Research', module: 'about', category: 'Platform' },
 ];
+
+function getISTTime(): string {
+  return (
+    new Date().toLocaleTimeString('en-IN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+      timeZone: 'Asia/Kolkata',
+    }) + ' IST'
+  );
+}
 
 export const HomePage: React.FC = () => {
   const {
@@ -60,11 +76,16 @@ export const HomePage: React.FC = () => {
     openBasinOnMap,
     basins,
     alerts,
+    sosRequests,
+    rescueTeams,
+    meshNodes,
+    triggerSiren,
     theme,
     toggleTheme,
     language,
     toggleLanguage,
     setCommandPaletteOpen,
+    setPitchModeOpen,
     currentUser,
     openAuthModal,
   } = usePlatform();
@@ -74,10 +95,30 @@ export const HomePage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [liveClock, setLiveClock] = useState<string>(() => getISTTime());
+  const [isOnline, setIsOnline] = useState<boolean>(
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const unreadAlerts = alerts.filter((a) => a.status === 'Active');
   const unreadCount = unreadAlerts.length;
+  const highRiskCount = basins.filter((b) => b.riskLevel === 'High').length;
+  const rescuedCount = sosRequests.filter((s) => s.status === 'Rescued' || s.status === 'Closed').length;
+  const onlineMeshNodes = meshNodes.filter((n) => n.status !== 'Out of Range').length;
+
+  useEffect(() => {
+    const id = window.setInterval(() => setLiveClock(getISTTime()), 1000);
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -111,41 +152,68 @@ export const HomePage: React.FC = () => {
   const solutions = [
     {
       title: 'AI Flood Prediction',
-      desc: '1–72 h RF + LSTM forecasts for 12 basins.',
-      cta: 'Learn More',
+      desc: '1–72 h hydro-meteorological forecasts powered by live Open-Meteo & GloFAS feeds.',
+      cta: 'Open Forecast',
       image: PHOTO_ASSETS.satelliteCard,
       alt: 'Earth observation monitoring satellite orbiting above monsoon clouds',
       target: 'prediction' as ModuleId,
     },
     {
-      title: 'Hyper-local Alerts',
-      desc: 'Risk score + DND-bypass siren alerts.',
-      cta: 'Enable Alerts',
+      title: 'Smart Siren Alerts',
+      desc: 'Hyper-local risk tiers, evacuation countdown timers & DND-bypass audio alarms.',
+      cta: 'Alert Centre',
       image: PHOTO_ASSETS.sirenCard,
       alt: 'Outdoor emergency flood warning siren pole against bright daylight sky',
       target: 'alerts' as ModuleId,
     },
     {
-      title: 'Offline SOS Network',
-      desc: 'BLE mesh relays SOS up to 7 hops.',
-      cta: 'Learn More',
+      title: 'Offline BLE Mesh',
+      desc: 'Peer-to-peer multi-hop distress relay (TTL = 7) when cellular towers go offline.',
+      cta: 'Mesh Network',
       image: PHOTO_ASSETS.commsTowerCard,
       alt: 'Communication relay tower rising above green forest treetops',
       target: 'mesh' as ModuleId,
     },
     {
       title: 'Rescue Coordination',
-      desc: 'Live NDRF + 5-sec GPS breadcrumbs.',
-      cta: 'Track Rescue',
+      desc: 'NDRF triage queues, boat squad dispatch & live 5-second victim GPS trails.',
+      cta: 'Operations Desk',
       image: PHOTO_ASSETS.rescueBoat,
       alt: 'Emergency disaster response rescue team navigating an inflatable boat',
       target: 'rescue' as ModuleId,
     },
   ];
 
+  const mobileCapabilities = [
+    {
+      icon: Activity,
+      title: 'Barometer & Impact Detection',
+      desc: 'Monitors pressure drops (>3 hPa) and shock spikes (>3.5G) to flag trapped users.',
+      module: 'sensors' as ModuleId,
+    },
+    {
+      icon: Navigation,
+      title: 'Offline Vector Routing',
+      desc: 'Pre-cached corridors steer evacuees away from flooded roads toward high ground.',
+      module: 'routing' as ModuleId,
+    },
+    {
+      icon: Smartphone,
+      title: '24/7 Background Readiness',
+      desc: 'Low-power Doze-bypass watchdog keeps passive BLE relay armed under 5% battery.',
+      module: 'monitoring' as ModuleId,
+    },
+    {
+      icon: Lock,
+      title: 'Encrypted SOS & Auto-Save',
+      desc: 'Caches last known GPS altitude and medical triage ID automatically at 15% charge.',
+      module: 'sos' as ModuleId,
+    },
+  ];
+
   return (
-    <div className="min-h-screen flex bg-[#FAFAF7] dark:bg-[#101915] text-[#242824] dark:text-[#EEF2EE]">
-      {/* Fixed Left Sidebar (Desktop ~184px — unified across all pages) */}
+    <div className="min-h-screen flex bg-[#F7F8F5] dark:bg-[#0D1612] text-[#242824] dark:text-[#EEF2EE]">
+      {/* Fixed Left Sidebar */}
       <aside className="hidden lg:block fixed top-0 left-0 bottom-0 w-[184px] z-40">
         <UnifiedSidebar />
       </aside>
@@ -168,42 +236,82 @@ export const HomePage: React.FC = () => {
         </div>
       )}
 
-      {/* Main Content Area */}
+      {/* Main Content */}
       <main className="flex-1 lg:ml-[184px] min-w-0 flex flex-col">
-        {/* Hero Band with Full-Bleed Sunlit Indian River Landscape */}
-        <div className="relative overflow-hidden">
+        {/* 1. Slim Real-Time Operations Status Ribbon */}
+        <div className="bg-[#0B1D17] text-[#DCE5DD] border-b border-[#1C382E] px-4 sm:px-7 py-1.5 text-[10.5px] font-mono">
+          <div className="max-w-[1380px] mx-auto flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span className="inline-flex items-center gap-1.5 text-white font-semibold">
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-[#4ADE80] nn-pulse-beacon' : 'bg-[#F59E0B]'}`}
+                  aria-hidden="true"
+                />
+                {isOnline ? 'NETWORK ONLINE' : 'OFFLINE CACHE ACTIVE'}
+              </span>
+              <span className="inline-flex items-center gap-1 text-[#A8D1B5] tabular-nums">
+                <Clock className="w-3 h-3" />
+                {liveClock}
+              </span>
+              <span className="hidden md:inline text-[#8EA292]">
+                Open-Meteo · GloFAS · RainViewer · USGS
+              </span>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setActiveModule('alerts')}
+                className="inline-flex items-center gap-1.5 text-[#FCA5A5] hover:text-white transition-colors cursor-pointer"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444]" aria-hidden="true" />
+                <span>{unreadCount} Active Alerts</span>
+              </button>
+              <span className="text-white/25 hidden sm:inline" aria-hidden="true">|</span>
+              <button
+                type="button"
+                onClick={() => triggerSiren('NeerNetra Emergency Siren Test')}
+                className="hidden sm:inline-flex items-center gap-1 text-[#DCE5DD] hover:text-white transition-colors cursor-pointer"
+              >
+                <Volume2 className="w-3 h-3" />
+                <span>Siren Test</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* 2. Cinematic Hero Band + Live Satellite & RainViewer Radar Map */}
+        <div className="relative overflow-hidden border-b border-[#E2E5DD] dark:border-[#1E3128]">
           <img
             src={PHOTO_ASSETS.heroRiver}
-            alt="Sunlit wide Indian river landscape with calm water, stone bridge, green banks, and misty hills at dawn"
+            alt="Sunlit Indian river valley with bridge, green banks, and misty foothills"
             referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover object-center"
-          />
-          {/* Left-to-right readability veil matching the sunlit airy reference aesthetic */}
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-r from-[#FAFAF7]/94 via-[#FAFAF7]/72 to-[#FAFAF7]/12 dark:from-[#0E1914]/95 dark:via-[#0E1914]/78 dark:to-[#0E1914]/28"
+            className="absolute inset-0 w-full h-full object-cover object-center opacity-90"
           />
           <div
             aria-hidden="true"
-            className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#FAFAF7] via-[#FAFAF7]/70 to-transparent dark:from-[#101915] dark:via-[#101915]/75"
+            className="absolute inset-0 bg-gradient-to-r from-[#F7F8F5]/97 via-[#F7F8F5]/86 to-[#F7F8F5]/36 dark:from-[#0C1813]/97 dark:via-[#0C1813]/88 dark:to-[#0C1813]/48"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#F7F8F5] to-transparent dark:from-[#0D1612]"
           />
 
-          <div className="relative z-20 max-w-[1380px] mx-auto px-4 sm:px-7 pt-3.5 pb-14 sm:pb-16">
-            {/* Top Horizontal Header */}
-            <header className="flex items-center justify-between gap-3 sm:gap-4 mb-5 sm:mb-7">
-              <div className="flex items-center gap-2.5 flex-1 min-w-0 max-w-[390px]">
+          <div className="relative z-20 max-w-[1380px] mx-auto px-4 sm:px-7 pt-4 pb-12 sm:pb-16">
+            {/* Top Utility Header */}
+            <header className="flex items-center justify-between gap-3 sm:gap-4 mb-8 sm:mb-10">
+              <div className="flex items-center gap-2.5 flex-1 min-w-0 max-w-[400px]">
                 <button
                   type="button"
                   onClick={() => setMobileNavOpen(true)}
                   aria-label="Open navigation menu"
-                  className="lg:hidden p-2 rounded-full bg-white/92 dark:bg-[#16221C]/92 border border-[#E7E8E1] dark:border-[#24362D] text-[#183D32] dark:text-[#EEF2EE] shrink-0 cursor-pointer"
+                  className="lg:hidden p-2 rounded-lg bg-white/95 dark:bg-[#14201A]/95 border border-[#DCE0D8] dark:border-[#24362D] text-[#183D32] dark:text-[#EEF2EE] shrink-0 cursor-pointer"
                 >
                   <Menu className="w-5 h-5" />
                 </button>
 
-                {/* Global Search Bar with Ctrl+K */}
                 <div className="relative flex-1 min-w-0">
-                  <div className="flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/92 dark:bg-[#16221C]/92 backdrop-blur-sm border border-[#E7E8E1] dark:border-[#24362D] shadow-xs">
+                  <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white/95 dark:bg-[#14201A]/95 backdrop-blur-sm border border-[#DCE0D8] dark:border-[#24362D] shadow-xs">
                     <Search className="w-4 h-4 text-[#525B54] dark:text-[#A8B9A0] shrink-0" />
                     <input
                       ref={searchInputRef}
@@ -219,32 +327,30 @@ export const HomePage: React.FC = () => {
                       type="button"
                       onClick={() => setCommandPaletteOpen(true)}
                       aria-label="Open quick jump command palette"
-                      className="hidden sm:inline-block text-[10px] font-medium text-[#667068] dark:text-[#A8B9A0] border border-[#E0E1D9] dark:border-[#2A3F34] hover:bg-[#F0EDE5] dark:hover:bg-[#24362D] rounded px-1.5 py-0.5 whitespace-nowrap shrink-0 cursor-pointer"
+                      className="hidden sm:inline-block text-[10px] font-mono font-medium text-[#667068] dark:text-[#A8B9A0] border border-[#DCE0D8] dark:border-[#2A3F34] hover:bg-[#F0EDE5] dark:hover:bg-[#24362D] rounded px-1.5 py-0.5 whitespace-nowrap shrink-0 cursor-pointer"
                     >
-                      Ctrl + K
+                      Ctrl K
                     </button>
                   </div>
 
                   {searchFocused && (
-                    <div className="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl shadow-xl p-2 z-50 max-h-[320px] overflow-y-auto">
+                    <div className="absolute top-full left-0 right-0 mt-1.5 bg-white dark:bg-[#14201A] border border-[#DCE0D8] dark:border-[#24362D] rounded-lg shadow-xl p-1.5 z-50 max-h-[320px] overflow-y-auto">
                       {searchResults.basins.length > 0 && (
-                        <div className="mb-2">
-                          <div className="px-2.5 py-1 text-[10px] font-semibold text-[#525B54] dark:text-[#A8B9A0]">
-                            River Basins &amp; Districts
+                        <div className="mb-1.5">
+                          <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider text-[#667068] dark:text-[#8EA292]">
+                            River Basins
                           </div>
                           {searchResults.basins.map((b) => (
                             <button
                               key={b.id}
                               type="button"
-                              onMouseDown={() => {
-                                openBasinOnMap(b.id);
-                              }}
-                              className="w-full px-2.5 py-1.5 rounded-lg text-left text-xs flex items-center justify-between hover:bg-[#F0EDE5] dark:hover:bg-[#22352B] cursor-pointer"
+                              onMouseDown={() => openBasinOnMap(b.id)}
+                              className="w-full px-2.5 py-1.5 rounded-md text-left text-xs flex items-center justify-between hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] cursor-pointer"
                             >
                               <span className="font-medium text-[#183D32] dark:text-[#EEF2EE]">
                                 {b.name} — {b.district}
                               </span>
-                              <span className="text-[10.5px] text-[#525B54] dark:text-[#A8B9A0]">
+                              <span className="text-[10px] font-mono text-[#525B54] dark:text-[#A8B9A0]">
                                 {b.riskLevel}
                               </span>
                             </button>
@@ -252,18 +358,18 @@ export const HomePage: React.FC = () => {
                         </div>
                       )}
                       <div>
-                        <div className="px-2.5 py-1 text-[10px] font-semibold text-[#525B54] dark:text-[#A8B9A0]">
-                          Platform Modules
+                        <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider text-[#667068] dark:text-[#8EA292]">
+                          Modules
                         </div>
                         {searchResults.features.map((f) => (
                           <button
                             key={f.module}
                             type="button"
                             onMouseDown={() => setActiveModule(f.module)}
-                            className="w-full px-2.5 py-1.5 rounded-lg text-left text-xs flex items-center justify-between hover:bg-[#F0EDE5] dark:hover:bg-[#22352B] cursor-pointer"
+                            className="w-full px-2.5 py-1.5 rounded-md text-left text-xs flex items-center justify-between hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] cursor-pointer"
                           >
                             <span className="text-[#242824] dark:text-[#EEF2EE]">{f.label}</span>
-                            <span className="text-[10px] text-[#525B54] dark:text-[#A8B9A0]">{f.category}</span>
+                            <span className="text-[10px] font-mono text-[#525B54] dark:text-[#A8B9A0]">{f.category}</span>
                           </button>
                         ))}
                       </div>
@@ -285,7 +391,7 @@ export const HomePage: React.FC = () => {
                       setNotifOpen((v) => !v);
                     }}
                     aria-label="Open notifications"
-                    className="relative w-9 h-9 rounded-full bg-white/92 dark:bg-[#16221C]/92 border border-[#E7E8E1] dark:border-[#24362D] flex items-center justify-center text-[#242824] dark:text-[#EEF2EE] hover:bg-white dark:hover:bg-[#1F3128] transition-colors cursor-pointer"
+                    className="relative w-9 h-9 rounded-lg bg-white/95 dark:bg-[#14201A]/95 border border-[#DCE0D8] dark:border-[#24362D] flex items-center justify-center text-[#242824] dark:text-[#EEF2EE] hover:bg-white dark:hover:bg-[#1F3128] transition-colors cursor-pointer"
                   >
                     <Bell className="w-4 h-4" />
                     {unreadCount > 0 && (
@@ -296,10 +402,10 @@ export const HomePage: React.FC = () => {
                   </button>
 
                   {notifOpen && (
-                    <div className="absolute right-0 mt-2 w-[300px] sm:w-[330px] bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl shadow-xl overflow-hidden z-50">
-                      <div className="px-4 py-3 border-b border-[#E7E8E1] dark:border-[#24362D] flex items-center justify-between">
+                    <div className="absolute right-0 mt-1.5 w-[300px] sm:w-[330px] bg-white dark:bg-[#14201A] border border-[#DCE0D8] dark:border-[#24362D] rounded-lg shadow-xl overflow-hidden z-50">
+                      <div className="px-4 py-2.5 border-b border-[#E7E8E1] dark:border-[#24362D] flex items-center justify-between">
                         <span className="text-xs font-semibold text-[#183D32] dark:text-[#EEF2EE]">
-                          Demo Alerts ({unreadCount})
+                          Active Alerts ({unreadCount})
                         </span>
                         <button
                           type="button"
@@ -341,7 +447,7 @@ export const HomePage: React.FC = () => {
                   onClick={toggleLanguage}
                   aria-label="Switch language between English and Hindi"
                   title="Toggle English / हिन्दी"
-                  className="h-9 px-3 rounded-full bg-white/92 dark:bg-[#16221C]/92 border border-[#E7E8E1] dark:border-[#24362D] flex items-center gap-1 text-xs font-semibold text-[#183D32] dark:text-[#EEF2EE] hover:bg-white dark:hover:bg-[#1F3128] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                  className="h-9 px-2.5 rounded-lg bg-white/95 dark:bg-[#14201A]/95 border border-[#DCE0D8] dark:border-[#24362D] flex items-center gap-1 text-xs font-semibold text-[#183D32] dark:text-[#EEF2EE] hover:bg-white dark:hover:bg-[#1F3128] transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   <Languages className="w-3.5 h-3.5" />
                   <span>{language === 'en' ? 'हिन्दी' : 'EN'}</span>
@@ -351,7 +457,7 @@ export const HomePage: React.FC = () => {
                   type="button"
                   onClick={toggleTheme}
                   aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
-                  className="w-9 h-9 rounded-full bg-white/92 dark:bg-[#16221C]/92 border border-[#E7E8E1] dark:border-[#24362D] flex items-center justify-center text-[#242824] dark:text-[#EEF2EE] hover:bg-white dark:hover:bg-[#1F3128] transition-colors cursor-pointer"
+                  className="w-9 h-9 rounded-lg bg-white/95 dark:bg-[#14201A]/95 border border-[#DCE0D8] dark:border-[#24362D] flex items-center justify-center text-[#242824] dark:text-[#EEF2EE] hover:bg-white dark:hover:bg-[#1F3128] transition-colors cursor-pointer"
                 >
                   {theme === 'light' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
                 </button>
@@ -361,10 +467,10 @@ export const HomePage: React.FC = () => {
                   onClick={() => openAuthModal('login')}
                   aria-label={currentUser ? `Account: ${currentUser.name}` : 'Sign in or create account'}
                   title={currentUser ? `${currentUser.name} (${currentUser.role})` : 'Sign In / Create Account'}
-                  className={`h-9 rounded-full border flex items-center justify-center transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+                  className={`h-9 rounded-lg border flex items-center justify-center transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
                     currentUser
-                      ? 'w-9 bg-[#183D32] border-[#183D32] text-white text-[11px] font-bold shadow-sm'
-                      : 'w-9 sm:w-auto sm:px-3.5 sm:gap-1.5 bg-white/92 dark:bg-[#16221C]/92 border-[#E7E8E1] dark:border-[#24362D] text-[#183D32] dark:text-[#EEF2EE] hover:bg-white dark:hover:bg-[#1F3128] text-xs font-medium'
+                      ? 'w-9 bg-[#183D32] border-[#183D32] text-white text-[11px] font-bold'
+                      : 'w-9 sm:w-auto sm:px-3 sm:gap-1.5 bg-white/95 dark:bg-[#14201A]/95 border-[#DCE0D8] dark:border-[#24362D] text-[#183D32] dark:text-[#EEF2EE] hover:bg-white dark:hover:bg-[#1F3128] text-xs font-medium'
                   }`}
                 >
                   {currentUser ? (
@@ -377,20 +483,10 @@ export const HomePage: React.FC = () => {
                   )}
                 </button>
 
-                {!currentUser && (
-                  <button
-                    type="button"
-                    onClick={() => openAuthModal('register')}
-                    className="hidden md:inline-flex h-9 px-3.5 rounded-full border border-[#183D32]/25 dark:border-[#A8B9A0]/35 bg-[#E8F0E7]/95 dark:bg-[#1F352A] hover:bg-[#DAE8D9] dark:hover:bg-[#274335] text-[#183D32] dark:text-[#EEF2EE] text-xs font-semibold items-center transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    {t.createAccount}
-                  </button>
-                )}
-
                 <button
                   type="button"
                   onClick={() => setActiveModule('ndrf')}
-                  className="hidden sm:inline-flex px-4 sm:px-5 py-2 rounded-full bg-[#183D32] hover:bg-[#112D24] text-white text-xs sm:text-[13px] font-medium items-center gap-1.5 shadow-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="hidden sm:inline-flex h-9 px-4 rounded-lg bg-[#183D32] hover:bg-[#112D24] text-white text-xs font-semibold items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <span>{t.openDashboard}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -398,29 +494,29 @@ export const HomePage: React.FC = () => {
               </div>
             </header>
 
-            {/* Hero Split Content */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-6 items-center">
-              <div className="lg:col-span-6 space-y-4">
-                <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1 rounded-full bg-white/92 dark:bg-[#16221C]/92 border border-[#E7E8E1] dark:border-[#24362D] text-[11.5px] font-medium text-[#242824] dark:text-[#EEF2EE] shadow-xs">
-                  <span className="w-2 h-2 rounded-full bg-[#22C55E]" aria-hidden="true" />
-                  <span>{HACKATHON_META.problemStatement}</span>
-                  <span className="text-[#525B54] dark:text-[#A8B9A0] text-[10.5px]">· {HACKATHON_META.hackathonTheme} · {HACKATHON_META.teamName}</span>
+            {/* Hero Split: Authoritative Headline + Live Radar Map */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+              <div className="lg:col-span-5 space-y-5">
+                <div className="nn-enter space-y-2.5">
+                  <div className="inline-flex items-center gap-2 text-[11px] font-mono font-semibold uppercase tracking-[0.14em] text-[#183D32] dark:text-[#86EFAC]">
+                    <span className="w-2 h-2 rounded-full bg-[#16A34A] nn-pulse-beacon" aria-hidden="true" />
+                    Hydrological Early Warning · India
+                  </div>
+                  <h1 className="font-display text-[clamp(2.55rem,4.3vw,3.95rem)] font-bold leading-[1.04] tracking-tight">
+                    <span className="block text-[#18201B] dark:text-[#F4F6F4]">{t.heroTitleTop}</span>
+                    <span className="block text-[#183D32] dark:text-[#A8D1B5]">{t.heroTitleBottom}</span>
+                  </h1>
                 </div>
 
-                <h1 className="font-display text-[clamp(2.4rem,4.3vw,3.8rem)] font-bold leading-[1.06] tracking-tight">
-                  <span className="block text-[#242824] dark:text-[#F4F6F4]">{t.heroTitleTop}</span>
-                  <span className="block text-[#183D32] dark:text-[#A8D1B5]">{t.heroTitleBottom}</span>
-                </h1>
-
-                <p className="text-[14.5px] sm:text-[15.5px] text-[#2D342E] dark:text-[#D1DDD3] leading-relaxed max-w-lg font-medium">
+                <p className="nn-enter-delay-1 text-[14.5px] sm:text-[15.5px] text-[#2F3831] dark:text-[#C8D6CC] leading-relaxed max-w-md">
                   {t.heroSubtitle}
                 </p>
 
-                <div className="flex flex-wrap items-center gap-3 pt-1">
+                <div className="nn-enter-delay-2 flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
                     onClick={() => setActiveModule('map')}
-                    className="px-5 py-2.5 rounded-full bg-[#183D32] hover:bg-[#112D24] text-white text-sm font-medium inline-flex items-center gap-2 shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+                    className="nn-card-lift px-4 py-2.5 rounded-lg bg-[#183D32] hover:bg-[#112D24] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 shadow-sm cursor-pointer whitespace-nowrap"
                   >
                     <MapPin className="w-4 h-4" />
                     <span>{t.exploreMap}</span>
@@ -428,237 +524,245 @@ export const HomePage: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setActiveModule('about')}
-                    className="px-4 py-2.5 rounded-full bg-white/92 dark:bg-[#16221C]/92 hover:bg-white dark:hover:bg-[#1F3128] border border-[#E7E8E1] dark:border-[#24362D] text-[#183D32] dark:text-[#EEF2EE] text-sm font-medium inline-flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                    onClick={() => setActiveModule('ndrf')}
+                    className="nn-card-lift px-4 py-2.5 rounded-lg bg-white/95 dark:bg-[#14201A]/95 hover:bg-white dark:hover:bg-[#1F3128] border border-[#CFD5CB] dark:border-[#2A4236] text-[#183D32] dark:text-[#EEF2EE] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                   >
-                    <span>{t.projectOverview}</span>
+                    <Shield className="w-4 h-4" />
+                    <span>Command Centre</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setPitchModeOpen(true)}
+                    className="nn-card-lift px-3.5 py-2.5 rounded-lg bg-white/85 dark:bg-[#14201A]/85 hover:bg-white dark:hover:bg-[#1F3128] border border-[#CFD5CB] dark:border-[#2A4236] text-[#183D32] dark:text-[#DCE5DD] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <Presentation className="w-4 h-4 text-[#16794F] dark:text-[#86EFAC]" />
+                    <span>Overview Deck</span>
+                  </button>
+                </div>
+
+                <div className="nn-enter-delay-3 pt-3 border-t border-[#D6DBD1] dark:border-[#24362D] flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono text-[#525B54] dark:text-[#9CB0A1]">
+                  <span>36 States/UTs</span>
+                  <span>726 Districts</span>
+                  <span>43 Rivers</span>
+                  <span>{basins.length} Monitored Basins</span>
                 </div>
               </div>
 
-              <div className="lg:col-span-6">
+              <div className="lg:col-span-7 nn-enter-delay-1 nn-hero-glow rounded-xl">
                 <HeroLiveMapCard />
               </div>
             </div>
           </div>
         </div>
 
-        {/* Lower Content Area */}
-        <div className="max-w-[1380px] w-full mx-auto px-4 sm:px-7 pb-6 space-y-6 -mt-8 relative z-20">
-          {/* 4 Impact Statistics Cards (PDF Page 2 & 6) */}
-          <section
-            aria-label="Impact Statistics"
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch"
-          >
-            {[
-              { icon: AlertTriangle, ...HEADLINE_STATS[0] },
-              { icon: Clock, ...HEADLINE_STATS[1] },
-              { icon: Radio, ...HEADLINE_STATS[2] },
-              { icon: Waves, ...HEADLINE_STATS[3] },
-            ].map((stat) => {
-              const Icon = stat.icon;
-              return (
-                <div
-                  key={stat.value}
-                  className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-2xl p-4 sm:p-5 flex items-start gap-3.5 shadow-[0_4px_18px_rgba(24,61,50,0.05)]"
-                >
-                  <div className="w-11 h-11 rounded-full bg-[#E8F0E7] dark:bg-[#22352B] flex items-center justify-center text-[#183D32] dark:text-[#A8B9A0] shrink-0">
-                    <Icon className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-[18px] sm:text-[19px] font-bold text-[#183D32] dark:text-[#EEF2EE] tabular-nums leading-tight">
-                      {stat.value}
-                    </div>
-                    <div className="text-[11.5px] text-[#39423B] dark:text-[#D1DDD3] mt-0.5 leading-snug">
-                      {stat.label}
-                    </div>
-                    <div className="text-[10px] text-[#525B54] dark:text-[#8EA292] mt-1">
-                      {stat.source}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </section>
-
-          {/* The Problem: Why Flash Flood Prediction Matters (PDF Page 2) */}
-          <section className="space-y-4 pt-2">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-              <div>
-                <div className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#244B3B] dark:text-[#A8B9A0]">
-                  {t.problemEyebrow}
-                </div>
-                <h2 className="font-display text-2xl sm:text-[26px] font-bold text-[#242824] dark:text-[#EEF2EE]">
-                  {t.problemHeading}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveModule('about')}
-                className="text-xs font-semibold text-[#183D32] dark:text-[#A8D1B5] hover:underline inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-              >
-                Full Architecture &amp; Impact <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3.5 items-stretch">
-              {PROBLEM_SOLUTIONS.map((item) => (
-                <article
-                  key={item.id}
-                  className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] border-l-4 border-l-[#D95B26] rounded-xl p-4 flex flex-col justify-between gap-2.5 shadow-xs"
-                >
-                  <div>
-                    <h3 className="text-[13.5px] font-bold text-[#183D32] dark:text-[#EEF2EE] leading-snug">
-                      {item.problemTitle}
-                    </h3>
-                    <p className="text-[11.5px] text-[#525B54] dark:text-[#A8B9A0] mt-1 leading-relaxed">
-                      {item.problemDesc}
-                    </p>
-                  </div>
-                  <p className="text-[11.5px] font-semibold text-[#183D32] dark:text-[#A8D1B5] pt-2 border-t border-[#ECEEE8] dark:border-[#24362D] leading-snug">
-                    → NeerNetra: {item.solutionText}
-                  </p>
-                </article>
-              ))}
-            </div>
-          </section>
-
-          {/* Our Solutions */}
-          <section className="space-y-4">
-            <div className="flex items-center justify-center gap-5">
-              <span aria-hidden="true" className="h-px flex-1 max-w-[200px] bg-gradient-to-r from-transparent to-[#CFCFC6] dark:to-[#2D4438]" />
-              <h2 className="font-display text-2xl sm:text-[26px] font-bold text-[#242824] dark:text-[#EEF2EE] whitespace-nowrap">
-                {t.ourSolutions}
-              </h2>
-              <span aria-hidden="true" className="h-px flex-1 max-w-[200px] bg-gradient-to-l from-transparent to-[#CFCFC6] dark:to-[#2D4438]" />
-            </div>
-
-            {/* 2x2 on tablets & 1280px laptops for airy legibility, 4-across on wide desktops */}
-            <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-4 items-stretch">
-              {solutions.map((card) => (
+        {/* Main Operational Workspace Stack (Generous Vertical Breathing Room) */}
+        <div className="max-w-[1380px] w-full mx-auto px-4 sm:px-7 py-10 sm:py-12 space-y-14 sm:space-y-16">
+          {/* 3. Unified Hairline 4-Metric Telemetry Bar with Animated Counters */}
+          <ScrollReveal>
+            <section
+              aria-label="Operational Telemetry Summary"
+              className="bg-white dark:bg-[#131F19] border border-[#DCE0D8] dark:border-[#24362D] rounded-xl overflow-hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E7E8E1] dark:divide-[#24362D] shadow-xs"
+            >
+              {[
+                {
+                  dot: 'bg-[#DC2626]',
+                  label: 'Active Advisories',
+                  target: unreadCount,
+                  suffix: '',
+                  meta: `${alerts.length} total logged · view feed`,
+                  mod: 'alerts' as ModuleId,
+                },
+                {
+                  dot: 'bg-[#D97706]',
+                  label: 'High-Risk Basins',
+                  target: highRiskCount,
+                  suffix: ` / ${basins.length}`,
+                  meta: 'Stage above or near danger mark',
+                  mod: 'map' as ModuleId,
+                },
+                {
+                  dot: 'bg-[#16A34A]',
+                  label: 'Rescue Operations',
+                  target: sosRequests.length,
+                  suffix: ' SOS',
+                  meta: `${rescueTeams.length} teams · ${rescuedCount} resolved`,
+                  mod: 'rescue' as ModuleId,
+                },
+                {
+                  dot: 'bg-[#0284C7]',
+                  label: 'BLE Mesh Relays',
+                  target: onlineMeshNodes,
+                  suffix: ' online',
+                  meta: 'TTL = 7 hops · 5-sec GPS sync',
+                  mod: 'mesh' as ModuleId,
+                },
+              ].map((stat) => (
                 <button
-                  key={card.title}
+                  key={stat.label}
                   type="button"
-                  onClick={() => setActiveModule(card.target)}
-                  className="group text-left bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-2xl overflow-hidden shadow-[0_4px_16px_rgba(24,61,50,0.05)] hover:shadow-[0_8px_24px_rgba(24,61,50,0.1)] transition-all flex items-stretch cursor-pointer min-h-[126px]"
+                  onClick={() => setActiveModule(stat.mod)}
+                  className="group text-left px-5 py-4.5 hover:bg-[#FAFAF7] dark:hover:bg-[#182720] transition-colors flex flex-col gap-1 cursor-pointer"
                 >
-                  <div className="w-[38%] shrink-0 relative overflow-hidden">
-                    <SafeImage
-                      src={card.image}
-                      alt={card.alt}
-                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                      fallbackTitle={card.title}
-                    />
+                  <div className="flex items-center justify-between text-[11px] font-medium text-[#525B54] dark:text-[#9CB0A1]">
+                    <span className="inline-flex items-center gap-2">
+                      <span className={`w-2 h-2 rounded-full ${stat.dot}`} aria-hidden="true" />
+                      {stat.label}
+                    </span>
+                    <ArrowRight className="w-3 h-3 opacity-45 group-hover:translate-x-0.5 transition-transform" />
                   </div>
-                  <div className="flex-1 min-w-0 p-4 flex flex-col justify-between bg-gradient-to-br from-[#FFFFFF] to-[#F4F3EE] dark:from-[#16221C] dark:to-[#1B2A22]">
-                    <div>
-                      <h3 className="text-[14.5px] font-bold text-[#183D32] dark:text-[#EEF2EE] leading-snug">
-                        {card.title}
-                      </h3>
-                      <p className="mt-1 text-xs text-[#525B54] dark:text-[#A8B9A0] leading-snug">
-                        {card.desc}
-                      </p>
-                    </div>
-                    <div className="mt-3">
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F0EDE5] dark:bg-[#24362D] group-hover:bg-[#E8F0E7] dark:group-hover:bg-[#2D4538] border border-[#E2DFD5] dark:border-[#30493B] text-[11px] font-medium text-[#183D32] dark:text-[#EEF2EE] transition-colors whitespace-nowrap">
-                        {card.cta}
-                        <ArrowRight className="w-3 h-3" />
-                      </span>
-                    </div>
+                  <div className="font-mono text-2xl sm:text-[26px] font-bold text-[#183D32] dark:text-[#EEF2EE] tracking-tight">
+                    <AnimatedCounter target={stat.target} suffix={stat.suffix} />
                   </div>
+                  <div className="text-[11px] text-[#667068] dark:text-[#8EA292]">{stat.meta}</div>
                 </button>
               ))}
-            </div>
-          </section>
+            </section>
+          </ScrollReveal>
 
-          {/* Predictive Flood & Offline SOS System + Interactive Citizen APK (PDF Pages 3 & 9) */}
-          <section className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-2xl p-5 sm:p-8 shadow-[0_4px_20px_rgba(24,61,50,0.05)]">
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
-              <div className="xl:col-span-4 flex justify-center">
-                <CitizenAppShowcase />
-              </div>
-
-              <div className="xl:col-span-8 space-y-6">
-                <div className="space-y-1.5">
-                  <div className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#244B3B] dark:text-[#A8B9A0]">
-                    Predictive Flood &amp; Offline SOS System · Live Dashboard + Citizen APK
+          {/* 4. Core Capabilities (4 Editorial Photographic Cards) */}
+          <ScrollReveal>
+            <section className="space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+                <div>
+                  <div className="text-[10.5px] font-mono font-semibold uppercase tracking-[0.14em] text-[#525B54] dark:text-[#8EA292]">
+                    End-to-End Platform
                   </div>
                   <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#183D32] dark:text-[#EEF2EE]">
-                    9-Module Autonomous Survival Grid
+                    Core Capabilities
                   </h2>
-                  <p className="text-xs sm:text-sm text-[#525B54] dark:text-[#C5D1C7]">
-                    Peer-to-peer BLE mesh survival paired with hydrodynamic AI alerts — a 100% software platform requiring zero cellular networks.
-                  </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveModule('sos')}
+                  className="px-3.5 py-2 rounded-lg bg-[#FEF2F2] hover:bg-[#FEE2E2] dark:bg-[#2F1616] dark:hover:bg-[#3D1D1D] border border-[#FECACA] dark:border-[#7F1D1D] text-[#991B1B] dark:text-[#FCA5A5] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  {t.emergencySOS}
+                </button>
+              </div>
 
-                {/* Real-World Issue -> Why Important -> Solution */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  {SYSTEM_NARRATIVE.map((n, idx) => (
-                    <div
-                      key={n.heading}
-                      className="rounded-xl p-3.5 bg-[#183D32] text-[#FAFAF7] space-y-1"
-                    >
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-[#FCD34D]">
-                        0{idx + 1} · {n.heading}
-                      </div>
-                      <p className="text-[11.5px] text-[#DCE5DD] leading-relaxed">{n.body}</p>
+              <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-4 items-stretch">
+                {solutions.map((card) => (
+                  <button
+                    key={card.title}
+                    type="button"
+                    onClick={() => setActiveModule(card.target)}
+                    className="nn-card-lift group text-left bg-white dark:bg-[#131F19] border border-[#E2E5DD] dark:border-[#24362D] hover:border-[#183D32]/45 rounded-xl overflow-hidden flex flex-col cursor-pointer shadow-xs hover:shadow-md"
+                  >
+                    <div className="h-36 relative overflow-hidden bg-[#13261F]">
+                      <SafeImage
+                        src={card.image}
+                        alt={card.alt}
+                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.05]"
+                        fallbackTitle={card.title}
+                      />
                     </div>
-                  ))}
-                </div>
-
-                {/* 9-Feature Core Architecture Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {CORE_PYRAMID_FEATURES.map((feat) => (
-                    <div
-                      key={feat.id}
-                      className="rounded-xl border border-[#E7E8E1] dark:border-[#24362D] bg-[#FAFAF7] dark:bg-[#101915] p-3.5 space-y-1"
-                    >
-                      <div className="text-[11.5px] font-bold text-[#183D32] dark:text-[#EEF2EE] tracking-wide">
-                        {feat.title}
+                    <div className="flex-1 p-4 flex flex-col justify-between gap-3">
+                      <div>
+                        <h3 className="text-[14.5px] font-semibold text-[#183D32] dark:text-[#EEF2EE] leading-snug">
+                          {card.title}
+                        </h3>
+                        <p className="mt-1 text-xs text-[#525B54] dark:text-[#9CB0A1] leading-relaxed">
+                          {card.desc}
+                        </p>
                       </div>
-                      <p className="text-[11px] text-[#525B54] dark:text-[#A8B9A0] leading-relaxed">
-                        {feat.desc}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Risk vs Solution */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  {RISK_VS_SOLUTION.map((pair) => (
-                    <div
-                      key={pair.risk}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-[#E7E8E1] dark:border-[#24362D] bg-[#F0EDE5]/70 dark:bg-[#1B2B23] px-3.5 py-2.5 text-[11px]"
-                    >
-                      <span className="font-semibold text-[#991B1B] dark:text-[#FCA5A5]">{pair.risk}</span>
-                      <span className="text-[#525B54] shrink-0" aria-hidden="true">↔</span>
-                      <span className="font-semibold text-[#166534] dark:text-[#86EFAC] inline-flex items-center gap-1 text-right">
-                        <Lock className="w-3 h-3 shrink-0" />
-                        {pair.solution}
+                      <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#183D32] dark:text-[#A8D1B5]">
+                        {card.cta}
+                        <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
                       </span>
                     </div>
-                  ))}
+                  </button>
+                ))}
+              </div>
+            </section>
+          </ScrollReveal>
+
+          {/* 5. LIVE Multi-Source Flood Intelligence & 12-Tree ML Ensemble */}
+          <ScrollReveal>
+            <LiveIntelligenceDesk />
+          </ScrollReveal>
+
+          {/* 6. Monitored River Basins (Batch Live Open-Meteo Sync) */}
+          <ScrollReveal>
+            <LiveBasinPulse />
+          </ScrollReveal>
+
+          {/* 7. Animated Tabbed Interactive System Studio (All Advanced Features, Zero Clutter!) */}
+          <ScrollReveal>
+            <InteractiveFeatureStudio />
+          </ScrollReveal>
+
+          {/* 8. Citizen Android Edge Companion + Real Cross-Tab SOS Mesh Transceiver */}
+          <ScrollReveal>
+            <section className="bg-white dark:bg-[#131F19] border border-[#E2E5DD] dark:border-[#24362D] rounded-2xl p-5 sm:p-8 shadow-xs">
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
+                <div className="xl:col-span-4 flex justify-center">
+                  <CitizenAppShowcase />
+                </div>
+
+                <div className="xl:col-span-8 space-y-6">
+                  <div className="space-y-1">
+                    <div className="text-[10.5px] font-mono font-semibold uppercase tracking-[0.14em] text-[#525B54] dark:text-[#8EA292] inline-flex items-center gap-1.5">
+                      <Smartphone className="w-3.5 h-3.5" />
+                      Offline Edge Companion &amp; Live Relay
+                    </div>
+                    <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#183D32] dark:text-[#EEF2EE]">
+                      Built to Operate When Cellular Towers Fail
+                    </h2>
+                    <p className="text-xs sm:text-sm text-[#525B54] dark:text-[#9CB0A1] leading-relaxed max-w-2xl">
+                      Test the real peer-to-peer <code className="font-mono text-[#183D32] dark:text-[#86EFAC]">BroadcastChannel</code> SOS transceiver across two browser tabs below, or explore the 4-screen Android companion preview.
+                    </p>
+                  </div>
+
+                  <LiveCrossTabMeshPanel />
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {mobileCapabilities.map((cap) => {
+                      const Icon = cap.icon;
+                      return (
+                        <button
+                          key={cap.title}
+                          type="button"
+                          onClick={() => setActiveModule(cap.module)}
+                          className="nn-card-lift text-left rounded-xl border border-[#E2E5DD] dark:border-[#24362D] bg-[#F7F8F5] dark:bg-[#0F1914] hover:border-[#183D32]/40 p-3.5 flex items-start gap-3 cursor-pointer"
+                        >
+                          <span className="w-8 h-8 rounded-lg bg-[#E8EDE5] dark:bg-[#1C2E25] text-[#183D32] dark:text-[#A8D1B5] flex items-center justify-center shrink-0 mt-0.5">
+                            <Icon className="w-4 h-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <h3 className="text-[13px] font-semibold text-[#183D32] dark:text-[#EEF2EE]">
+                              {cap.title}
+                            </h3>
+                            <p className="text-[11.5px] text-[#525B54] dark:text-[#9CB0A1] leading-snug mt-0.5">
+                              {cap.desc}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
-            </div>
-          </section>
+            </section>
+          </ScrollReveal>
 
-          {/* Bottom Highlight Banner */}
-          <section className="relative rounded-2xl overflow-hidden border border-[#DDE2D8] dark:border-[#24362D] bg-[#F0EDE5] dark:bg-[#16221C] shadow-[0_4px_20px_rgba(24,61,50,0.06)]">
-            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-              {/* Left Forest Green Leaf Panel */}
-              <div className="relative xl:w-[34%] px-5 py-5 bg-[#183D32] text-white flex items-center gap-3.5 overflow-hidden shrink-0">
-                <img
-                  src={PHOTO_ASSETS.leafMacro}
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  aria-hidden="true"
-                  className="absolute inset-0 w-full h-full object-cover opacity-35"
-                />
-                <div className="relative z-10 flex items-center gap-3.5">
-                  <div className="w-10 h-10 rounded-full overflow-hidden border border-white/30 shrink-0">
-                    <SafeImage src={PHOTO_ASSETS.leafMacro} alt="Fresh green leaf" className="w-full h-full object-cover" />
-                  </div>
-                  <div className="min-w-0">
+          {/* 9. All 15 Platform Workspaces Directory */}
+          <ScrollReveal>
+            <ModuleExplorerGrid />
+          </ScrollReveal>
+
+          {/* 10. Signature Editorial Horizon Strip (Preserved & Refined) */}
+          <ScrollReveal>
+            <section className="relative rounded-2xl overflow-hidden border border-[#DCE0D8] dark:border-[#24362D] bg-white dark:bg-[#131F19] shadow-xs">
+              <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+                <div className="relative xl:w-[34%] px-6 py-5 bg-[#123027] text-white flex items-center gap-3.5 overflow-hidden shrink-0">
+                  <img
+                    src={PHOTO_ASSETS.orbitalIndia}
+                    alt=""
+                    aria-hidden="true"
+                    className="absolute inset-0 w-full h-full object-cover opacity-40"
+                  />
+                  <div className="relative z-10 min-w-0">
                     <h3 className="font-display text-[17px] font-semibold leading-tight text-white">
                       {t.bannerTitle}
                     </h3>
@@ -667,80 +771,87 @@ export const HomePage: React.FC = () => {
                     </p>
                   </div>
                 </div>
-              </div>
 
-              {/* Middle 3 Pillars */}
-              <div className="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-3 px-5 xl:px-2 py-2 xl:py-3 divide-y sm:divide-y-0 sm:divide-x divide-[#D9DBD3] dark:divide-[#2A3D32]">
-                <div className="flex items-center gap-2.5 pt-2 sm:pt-0 sm:px-3">
-                  <Globe className="w-5 h-5 text-[#183D32] dark:text-[#A8B9A0] shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-[#183D32] dark:text-[#EEF2EE] truncate">
-                      Satellite Intelligence
+                <div className="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-3 px-5 xl:px-2 py-2 xl:py-3 divide-y sm:divide-y-0 sm:divide-x divide-[#E2E5DD] dark:divide-[#24362D]">
+                  <div className="flex items-center gap-2.5 pt-2 sm:pt-0 sm:px-3">
+                    <Globe className="w-4 h-4 text-[#183D32] dark:text-[#A8D1B5] shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[#183D32] dark:text-[#EEF2EE] truncate">Satellite Intelligence</div>
+                      <div className="text-[11px] text-[#525B54] dark:text-[#8EA292] truncate">Esri · GloFAS · RainViewer</div>
                     </div>
-                    <div className="text-[11px] text-[#525B54] dark:text-[#A8B9A0] truncate">
-                      Wider Coverage
+                  </div>
+                  <div className="flex items-center gap-2.5 pt-3 sm:pt-0 sm:px-3">
+                    <Cpu className="w-4 h-4 text-[#183D32] dark:text-[#A8D1B5] shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[#183D32] dark:text-[#EEF2EE] truncate">Live 12-Tree ML</div>
+                      <div className="text-[11px] text-[#525B54] dark:text-[#8EA292] truncate">SCS-CN 72h Hydrograph</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2.5 pt-3 sm:pt-0 sm:px-3">
+                    <Handshake className="w-4 h-4 text-[#183D32] dark:text-[#A8D1B5] shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[#183D32] dark:text-[#EEF2EE] truncate">Agency Ready</div>
+                      <div className="text-[11px] text-[#525B54] dark:text-[#8EA292] truncate">19 REST APIs · NDMA / CWC</div>
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2.5 pt-3 sm:pt-0 sm:px-3">
-                  <Cpu className="w-5 h-5 text-[#183D32] dark:text-[#A8B9A0] shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-[#183D32] dark:text-[#EEF2EE] truncate">
-                      AI Evolution
-                    </div>
-                    <div className="text-[11px] text-[#525B54] dark:text-[#A8B9A0] truncate">
-                      More Accurate Predictions
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2.5 pt-3 sm:pt-0 sm:px-3">
-                  <Handshake className="w-5 h-5 text-[#183D32] dark:text-[#A8B9A0] shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-[#183D32] dark:text-[#EEF2EE] truncate">
-                      Community First
-                    </div>
-                    <div className="text-[11px] text-[#525B54] dark:text-[#A8B9A0] truncate">
-                      Together for Safety
-                    </div>
-                  </div>
-                </div>
-              </div>
 
-              {/* Right CTA Button */}
-              <div className="px-5 pb-4 xl:py-4 xl:pr-5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setActiveModule('about')}
-                  className="w-full xl:w-auto px-5 py-2.5 rounded-full bg-[#183D32] hover:bg-[#112D24] text-white text-xs sm:text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  <span>{t.learnMore}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+                <div className="px-5 pb-4 xl:py-4 xl:pr-5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setActiveModule('about')}
+                    className="w-full xl:w-auto px-4 py-2 rounded-lg bg-[#183D32] hover:bg-[#112D24] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <span>Architecture &amp; Docs</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
+            </section>
+          </ScrollReveal>
+
+          {/* 11. Clean Minimal Institutional Footer */}
+          <footer className="border-t border-[#E2E5DD] dark:border-[#24362D] pt-6 pb-2 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-[#525B54] dark:text-[#8EA292]">
+            <div className="flex flex-wrap items-center justify-center md:justify-start gap-x-2 gap-y-1">
+              <span className="font-display font-bold text-sm text-[#183D32] dark:text-[#EEF2EE]">
+                NeerNetra
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>Team {HACKATHON_META.teamName}</span>
             </div>
-          </section>
 
-          <div className="text-center text-[11px] text-[#667068] dark:text-[#8EA292] pb-2 space-y-1">
-            <p>
-              <strong>{HACKATHON_META.projectName}</strong> · <em>{HACKATHON_META.tagline}</em> · Team{' '}
-              <strong>{HACKATHON_META.teamName}</strong> — Krishna Gupta (Team Leader) &amp; Minakshi Mishra (Team Member)
-            </p>
-            <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5">
-              <span>{HACKATHON_META.eventTitle}</span>
-              <span aria-hidden="true">·</span>
-              <span>{HACKATHON_META.venue} ({HACKATHON_META.eventDates})</span>
-              <span aria-hidden="true">·</span>
+            <div className="flex flex-wrap items-center justify-center gap-4">
+              <button type="button" onClick={() => setActiveModule('map')} className="hover:text-[#183D32] dark:hover:text-white cursor-pointer">
+                Flood Map
+              </button>
+              <button type="button" onClick={() => setActiveModule('prediction')} className="hover:text-[#183D32] dark:hover:text-white cursor-pointer">
+                AI Forecast
+              </button>
+              <button type="button" onClick={() => setActiveModule('mesh')} className="hover:text-[#183D32] dark:hover:text-white cursor-pointer">
+                BLE Mesh
+              </button>
+              <button type="button" onClick={() => setActiveModule('about')} className="hover:text-[#183D32] dark:hover:text-white cursor-pointer">
+                Architecture &amp; APIs
+              </button>
+              <a
+                href={HACKATHON_META.githubUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 hover:text-[#183D32] dark:hover:text-white"
+              >
+                <Github className="w-3.5 h-3.5" />
+                GitHub
+              </a>
               <a
                 href={HACKATHON_META.livePrototypeUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[#183D32] dark:text-[#A8D1B5] hover:underline inline-flex items-center gap-0.5"
+                className="inline-flex items-center gap-1 text-[#183D32] dark:text-[#A8D1B5] font-medium hover:underline"
               >
-                {HACKATHON_META.livePrototypeLabel}
-                <ExternalLink className="w-3 h-3" />
+                Live App <ExternalLink className="w-3 h-3" />
               </a>
-            </p>
-          </div>
+            </div>
+          </footer>
         </div>
       </main>
     </div>

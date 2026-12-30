@@ -431,7 +431,7 @@ export const CommunityPage: React.FC = () => {
                   {s.value}
                 </div>
               </div>
-              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#F0EDE5] dark:bg-[#1F3128] text-[#525B54] dark:text-[#A8B9A0] border border-[#DCDAD0] dark:border-[#2E483A]">
+              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#F0EDE5] dark:bg-[#1F3128] text-[#525B54] dark:text-[#A8B9A0] border border-[#DCDAD0] dark:border-[#2A3F34] dark:border-[#2E483A]">
                 DEMO DATA
               </span>
             </div>
@@ -678,7 +678,7 @@ export const CommunityPage: React.FC = () => {
                 Click any marker to open full report details, verification status, and history.
               </p>
             </div>
-            <span className="text-[10px] font-bold px-2 py-1 rounded bg-[#F0EDE5] dark:bg-[#1F3128] text-[#525B54] dark:text-[#A8B9A0] border border-[#DCDAD0]">
+            <span className="text-[10px] font-bold px-2 py-1 rounded bg-[#F0EDE5] dark:bg-[#1F3128] text-[#525B54] dark:text-[#A8B9A0] border border-[#DCDAD0] dark:border-[#2A3F34]">
               DEMO / COMMUNITY MARKERS
             </span>
           </div>
@@ -1135,7 +1135,7 @@ export const CommunityPage: React.FC = () => {
 
               <div className="sm:col-span-2">
                 <label className="block font-semibold mb-1">Upload Supporting Photo (optional, max 2 MB)</label>
-                <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-dashed border-[#A8B9A0] bg-[#FAFAF7] dark:bg-[#101915] cursor-pointer hover:bg-[#F0EDE5]">
+                <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-dashed border-[#A8B9A0] bg-[#FAFAF7] dark:bg-[#101915] cursor-pointer hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128]">
                   <Upload className="w-4 h-4 text-[#183D32]" />
                   <span>{rPhotoDataUrl ? 'Photo selected (click to replace)' : 'Choose image file (JPG/PNG/WebP)'}</span>
                   <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
@@ -1168,7 +1168,7 @@ export const CommunityPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSubmitModalOpen(false)}
-                className="px-4 py-2 rounded-lg border border-[#DCDAD0] text-xs font-medium cursor-pointer"
+                className="px-4 py-2 rounded-lg border border-[#DCDAD0] dark:border-[#2A3F34] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] text-xs font-medium cursor-pointer"
               >
                 Cancel
               </button>
@@ -1321,7 +1321,7 @@ export const CommunityPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => upvoteCommunityReport(selectedReport.id)}
-                  className="px-3 py-1.5 rounded-lg border border-[#DCDAD0] dark:border-[#2A3F34] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#F0EDE5]"
+                  className="px-3 py-1.5 rounded-lg border border-[#DCDAD0] dark:border-[#2A3F34] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128]"
                 >
                   <ThumbsUp className="w-3.5 h-3.5" />
                   Mark Helpful ({selectedReport.upvotes})
@@ -1329,7 +1329,7 @@ export const CommunityPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handleShareReport(selectedReport)}
-                  className="px-3 py-1.5 rounded-lg border border-[#DCDAD0] dark:border-[#2A3F34] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#F0EDE5]"
+                  className="px-3 py-1.5 rounded-lg border border-[#DCDAD0] dark:border-[#2A3F34] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128]"
                 >
                   <Share2 className="w-3.5 h-3.5" />
                   Share Report

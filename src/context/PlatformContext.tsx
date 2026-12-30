@@ -181,6 +181,8 @@ interface PlatformContextValue {
   toggleLanguage: () => void;
   commandPaletteOpen: boolean;
   setCommandPaletteOpen: (open: boolean) => void;
+  pitchModeOpen: boolean;
+  setPitchModeOpen: (open: boolean) => void;
   currentUser: AuthUser | null;
   authModalOpen: boolean;
   authModalMode: AuthModalMode;
@@ -349,6 +351,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
   }, []);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [pitchModeOpen, setPitchModeOpen] = useState(false);
 
   const setAuthSession = useCallback(
     (user: AuthUser, rememberMe = true, logLabel?: string): ModuleId | null => {
@@ -503,7 +506,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       logs: [
         {
           id: `LOG-${Math.floor(100 + Math.random() * 900)}`,
-          actor: prev.role === 'Admin' ? 'Krishna Gupta' : prev.role === 'Authority' ? 'Minakshi Mishra' : `${prev.role} Session`,
+          actor: prev.role === 'Admin' || prev.role === 'Authority' ? 'Team CipherNova' : `${prev.role} Session`,
           role: prev.role,
           action,
           module,
@@ -1186,6 +1189,8 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         toggleLanguage,
         commandPaletteOpen,
         setCommandPaletteOpen,
+        pitchModeOpen,
+        setPitchModeOpen,
         currentUser,
         authModalOpen,
         authModalMode,

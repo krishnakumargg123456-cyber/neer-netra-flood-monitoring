@@ -419,7 +419,7 @@ export const NDRFDashboardPage: React.FC = () => {
                 className={`px-3.5 py-2 text-xs font-bold tracking-wide rounded-lg border cursor-pointer disabled:opacity-75 ${currentOpStyle}`}
               >
                 {OP_STATUS_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value} className="bg-white text-[#242824]">
+                  <option key={o.value} value={o.value} className="bg-white dark:bg-[#16221C] text-[#242824] dark:text-[#EEF2EE]">
                     {o.value}
                   </option>
                 ))}
@@ -445,7 +445,7 @@ export const NDRFDashboardPage: React.FC = () => {
                 className="mt-0.5 w-full bg-transparent font-semibold text-[#183D32] dark:text-[#EEF2EE] focus:outline-none cursor-pointer"
               >
                 {basins.map((b) => (
-                  <option key={b.id} value={b.id} className="bg-white text-[#242824]">
+                  <option key={b.id} value={b.id} className="bg-white dark:bg-[#16221C] text-[#242824] dark:text-[#EEF2EE]">
                     {b.name}
                   </option>
                 ))}
@@ -1124,7 +1124,7 @@ export const NDRFDashboardPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setPendingAssign(null)}
-                  className="p-1 rounded hover:bg-[#F0EDE5] cursor-pointer"
+                  className="p-1 rounded hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>

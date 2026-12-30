@@ -51,6 +51,228 @@
   }
 }
 
+/* =====================================================================
+ * NeerNetra — Team CipherNova Motion System
+ * GPU-composited, fluid, mission-critical animations; respects reduced motion.
+ * ===================================================================== */
+@keyframes nn-enter-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes nn-flow-dash {
+  from {
+    stroke-dashoffset: 48;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes nn-pulse-ring {
+  0% {
+    transform: scale(0.82);
+    opacity: 0.72;
+  }
+  70% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+@keyframes nn-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes nn-radar-sweep {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes nn-shimmer {
+  0% {
+    background-position: -200% center;
+  }
+  100% {
+    background-position: 200% center;
+  }
+}
+
+@keyframes nn-packet-travel {
+  0% {
+    left: 0%;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    left: 100%;
+    opacity: 0;
+  }
+}
+
+.nn-enter {
+  animation: nn-enter-up 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.nn-enter-delay-1 {
+  animation: nn-enter-up 620ms cubic-bezier(0.22, 1, 0.36, 1) 90ms both;
+}
+
+.nn-enter-delay-2 {
+  animation: nn-enter-up 620ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+}
+
+.nn-enter-delay-3 {
+  animation: nn-enter-up 620ms cubic-bezier(0.22, 1, 0.36, 1) 260ms both;
+}
+
+.nn-flow-line {
+  stroke-dasharray: 8 8;
+  animation: nn-flow-dash 1.35s linear infinite;
+}
+
+.nn-pulse-beacon {
+  position: relative;
+}
+
+.nn-pulse-beacon::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 9999px;
+  border: 2px solid currentColor;
+  animation: nn-pulse-ring 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  pointer-events: none;
+}
+
+.nn-float {
+  animation: nn-float 5.2s ease-in-out infinite;
+}
+
+.nn-radar-sweep {
+  animation: nn-radar-sweep 6s linear infinite;
+}
+
+.nn-shimmer-badge {
+  background-size: 220% auto;
+  animation: nn-shimmer 4.5s linear infinite;
+}
+
+.nn-card-lift {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms ease;
+}
+
+.nn-card-lift:hover {
+  transform: translateY(-2px);
+}
+
+.nn-card-lift:active {
+  transform: translateY(0px) scale(0.992);
+}
+
+@keyframes nn-tab-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes nn-orb-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(28px, -18px, 0) scale(1.08);
+  }
+}
+
+@keyframes nn-scan-line {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.nn-tab-enter {
+  animation: nn-tab-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.nn-orb-drift {
+  animation: nn-orb-drift 11s ease-in-out infinite;
+}
+
+.nn-orb-drift-slow {
+  animation: nn-orb-drift 15s ease-in-out infinite reverse;
+}
+
+.nn-scan-beam {
+  animation: nn-scan-line 4.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.nn-packet-dot {
+  animation: nn-packet-travel 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.nn-hero-glow {
+  box-shadow: 0 18px 50px -12px rgba(24, 61, 50, 0.2), 0 0 0 1px rgba(24, 61, 50, 0.08);
+}
+
+html.dark .nn-hero-glow {
+  box-shadow: 0 24px 64px -12px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(168, 209, 181, 0.14);
+}
+
+/* Scroll reveal helper */
+.nn-reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 560ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 560ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nn-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Subtle architectural grid overlay for dark command panels */
+.nn-grid-bg {
+  background-image: linear-gradient(to right, rgba(168, 209, 181, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(168, 209, 181, 0.06) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
 /* Custom Leaflet overrides to blend cleanly with warm natural aesthetic */
 .leaflet-container {
   font-family: var(--font-sans);
@@ -86,6 +308,11 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .nn-reveal {
+    opacity: 1 !important;
+    transform: none !important;
   }
 }
 

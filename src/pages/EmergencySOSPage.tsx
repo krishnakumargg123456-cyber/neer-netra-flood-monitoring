@@ -525,7 +525,7 @@ export const EmergencySOSPage: React.FC = () => {
               className={`text-left p-3 rounded-lg border transition-colors cursor-pointer ${
                 activeStep === s.num
                   ? 'bg-[#183D32] text-[#FAFAF7] border-[#183D32]'
-                  : 'bg-[#FAFAF7] dark:bg-[#101915] text-[#242824] dark:text-[#DCE6DE] border-[#E7E8E1] dark:border-[#24362D] hover:bg-[#F0EDE5]'
+                  : 'bg-[#FAFAF7] dark:bg-[#101915] text-[#242824] dark:text-[#DCE6DE] border-[#E7E8E1] dark:border-[#24362D] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128]'
               }`}
             >
               <div className="text-[10px] font-semibold uppercase tracking-wider opacity-75">
@@ -668,7 +668,7 @@ export const EmergencySOSPage: React.FC = () => {
                     type="button"
                     onClick={() => setVictimCount((v) => Math.max(1, v - 1))}
                     aria-label="Decrease people count"
-                    className="w-10 h-10 rounded-lg border border-[#E7E8E1] dark:border-[#24362D] bg-[#FAFAF7] dark:bg-[#101915] flex items-center justify-center hover:bg-[#F0EDE5] cursor-pointer"
+                    className="w-10 h-10 rounded-lg border border-[#E7E8E1] dark:border-[#24362D] bg-[#FAFAF7] dark:bg-[#101915] flex items-center justify-center hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] cursor-pointer"
                   >
                     <Minus className="w-4 h-4" />
                   </button>
@@ -685,7 +685,7 @@ export const EmergencySOSPage: React.FC = () => {
                     type="button"
                     onClick={() => setVictimCount((v) => Math.min(200, v + 1))}
                     aria-label="Increase people count"
-                    className="w-10 h-10 rounded-lg border border-[#E7E8E1] dark:border-[#24362D] bg-[#FAFAF7] dark:bg-[#101915] flex items-center justify-center hover:bg-[#F0EDE5] cursor-pointer"
+                    className="w-10 h-10 rounded-lg border border-[#E7E8E1] dark:border-[#24362D] bg-[#FAFAF7] dark:bg-[#101915] flex items-center justify-center hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
                   </button>
@@ -1080,7 +1080,7 @@ export const EmergencySOSPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleCopyNumber(c.number, c.label)}
-                        className="px-2.5 py-1.5 rounded-lg border border-[#E7E8E1] dark:border-[#24362D] bg-white dark:bg-[#16221C] text-[#183D32] dark:text-[#DCE6DE] text-xs hover:bg-[#F0EDE5] flex items-center gap-1 cursor-pointer"
+                        className="px-2.5 py-1.5 rounded-lg border border-[#E7E8E1] dark:border-[#24362D] bg-white dark:bg-[#16221C] text-[#183D32] dark:text-[#DCE6DE] text-xs hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] flex items-center gap-1 cursor-pointer"
                         aria-label={`Copy ${c.label}`}
                       >
                         <Copy className="w-3 h-3" />
@@ -1300,7 +1300,7 @@ export const EmergencySOSPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setConfirmMode(null)}
-                className="px-4 py-2 text-xs font-medium rounded-lg border border-[#E7E8E1] dark:border-[#24362D] hover:bg-[#F0EDE5] cursor-pointer"
+                className="px-4 py-2 text-xs font-medium rounded-lg border border-[#E7E8E1] dark:border-[#24362D] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] cursor-pointer"
               >
                 Cancel
               </button>

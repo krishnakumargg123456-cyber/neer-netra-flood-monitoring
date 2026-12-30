@@ -749,7 +749,7 @@ export const RescueCoordinationPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => focusIncidentOnMap(selected)}
-                    className="px-2.5 py-1.5 rounded-lg border border-[#DCDAD0] dark:border-[#2A3F34] text-xs font-medium text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                    className="px-2.5 py-1.5 rounded-lg border border-[#DCDAD0] dark:border-[#2A3F34] text-xs font-medium text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] inline-flex items-center gap-1 shrink-0 cursor-pointer"
                   >
                     <Crosshair className="w-3.5 h-3.5" />
                     Locate
@@ -1365,7 +1365,7 @@ export const RescueCoordinationPage: React.FC = () => {
                     className={`w-full text-left p-3 rounded-lg border text-xs transition-colors cursor-pointer ${
                       selectedRow
                         ? 'bg-[#183D32] text-white border-[#183D32]'
-                        : 'bg-[#FAFAF7] dark:bg-[#101915] border-[#E7E8E1] dark:border-[#24362D] hover:bg-[#F0EDE5]'
+                        : 'bg-[#FAFAF7] dark:bg-[#101915] border-[#E7E8E1] dark:border-[#24362D] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">

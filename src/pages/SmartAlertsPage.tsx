@@ -726,7 +726,7 @@ export const SmartAlertsPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setShowAdvancedFilters((v) => !v)}
-              className="px-3 py-2 text-xs font-medium rounded-lg border border-[#DCDAD0] dark:border-[#2A3F34] bg-[#FAFAF7] dark:bg-[#101915] text-[#183D32] dark:text-[#EEF2EE] inline-flex items-center gap-1.5 hover:bg-[#F0EDE5] cursor-pointer"
+              className="px-3 py-2 text-xs font-medium rounded-lg border border-[#DCDAD0] dark:border-[#2A3F34] bg-[#FAFAF7] dark:bg-[#101915] text-[#183D32] dark:text-[#EEF2EE] inline-flex items-center gap-1.5 hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] cursor-pointer"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
               Filters
@@ -786,7 +786,7 @@ export const SmartAlertsPage: React.FC = () => {
             <button
               type="button"
               onClick={resetFilters}
-              className="px-3 py-2 rounded-lg border border-[#DCDAD0] dark:border-[#2A3F34] text-[#525B54] dark:text-[#A8B9A0] hover:text-[#183D32] hover:bg-[#F0EDE5] cursor-pointer"
+              className="px-3 py-2 rounded-lg border border-[#DCDAD0] dark:border-[#2A3F34] text-[#525B54] dark:text-[#A8B9A0] hover:text-[#183D32] dark:hover:text-white hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] cursor-pointer"
             >
               Reset Filters
             </button>
@@ -909,7 +909,7 @@ export const SmartAlertsPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={resetFilters}
-                  className="mt-2 px-4 py-1.5 rounded-lg border border-[#DCDAD0] text-xs font-medium text-[#183D32] hover:bg-[#F0EDE5] cursor-pointer"
+                  className="mt-2 px-4 py-1.5 rounded-lg border border-[#DCDAD0] dark:border-[#2A3F34] text-xs font-medium text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] cursor-pointer"
                 >
                   Clear All Filters
                 </button>
@@ -1202,7 +1202,7 @@ export const SmartAlertsPage: React.FC = () => {
               onClick={handleExportCSV}
               disabled={!canManage}
               title={canManage ? 'Export alert records as CSV' : 'Switch role to Authority or Admin to export'}
-              className="px-3 py-1.5 rounded-lg border border-[#DCDAD0] dark:border-[#2A3F34] text-xs font-medium text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 rounded-lg border border-[#DCDAD0] dark:border-[#2A3F34] text-xs font-medium text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               Export CSV

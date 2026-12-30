@@ -5,42 +5,58 @@ import { usePlatform } from '../../context/PlatformContext';
 
 export const RISK_COLORS: Record<RiskLevel, { text: string; hex: string; softBg: string; border: string; label: string }> = {
   High: {
-    text: 'text-[#991B1B]',
+    text: 'text-[#991B1B] dark:text-[#FCA5A5]',
     hex: '#B91C1C',
-    softBg: 'bg-[#FEF2F2]',
-    border: 'border-[#FECACA]',
+    softBg: 'bg-[#FEF2F2] dark:bg-[#3A1919]',
+    border: 'border-[#FECACA] dark:border-[#7F1D1D]',
     label: 'High Risk',
   },
   Moderate: {
-    text: 'text-[#92400E]',
+    text: 'text-[#92400E] dark:text-[#FCD34D]',
     hex: '#B45309',
-    softBg: 'bg-[#FFFBEB]',
-    border: 'border-[#FDE68A]',
+    softBg: 'bg-[#FFFBEB] dark:bg-[#362912]',
+    border: 'border-[#FDE68A] dark:border-[#78350F]',
     label: 'Moderate Risk',
   },
   Low: {
-    text: 'text-[#166534]',
+    text: 'text-[#166534] dark:text-[#86EFAC]',
     hex: '#166534',
-    softBg: 'bg-[#F0FDF4]',
-    border: 'border-[#BBF7D0]',
+    softBg: 'bg-[#F0FDF4] dark:bg-[#153523]',
+    border: 'border-[#BBF7D0] dark:border-[#14532D]',
     label: 'Low Risk',
   },
 };
 
 export const ALERT_STYLES: Record<AlertCategory, { text: string; border: string; bg: string }> = {
-  Emergency: { text: 'text-[#991B1B]', border: 'border-[#FCA5A5]', bg: 'bg-[#FEF2F2]' },
-  'High Risk': { text: 'text-[#9A3412]', border: 'border-[#FDBA74]', bg: 'bg-[#FFF7ED]' },
-  'Moderate Warning': { text: 'text-[#92400E]', border: 'border-[#FCD34D]', bg: 'bg-[#FFFBEB]' },
-  Information: { text: 'text-[#1E3A5F]', border: 'border-[#CBD5E1]', bg: 'bg-[#F8FAFC]' },
+  Emergency: {
+    text: 'text-[#991B1B] dark:text-[#FCA5A5]',
+    border: 'border-[#FCA5A5] dark:border-[#7F1D1D]',
+    bg: 'bg-[#FEF2F2] dark:bg-[#3A1919]',
+  },
+  'High Risk': {
+    text: 'text-[#9A3412] dark:text-[#FDBA74]',
+    border: 'border-[#FDBA74] dark:border-[#7C2D12]',
+    bg: 'bg-[#FFF7ED] dark:bg-[#362014]',
+  },
+  'Moderate Warning': {
+    text: 'text-[#92400E] dark:text-[#FCD34D]',
+    border: 'border-[#FCD34D] dark:border-[#78350F]',
+    bg: 'bg-[#FFFBEB] dark:bg-[#332711]',
+  },
+  Information: {
+    text: 'text-[#1E3A5F] dark:text-[#93C5FD]',
+    border: 'border-[#CBD5E1] dark:border-[#1E3A5F]',
+    bg: 'bg-[#F8FAFC] dark:bg-[#132233]',
+  },
 };
 
 export const RESCUE_STATUS_COLOR: Record<RescueStatus, string> = {
-  'New Request': 'text-[#991B1B]',
-  Pending: 'text-[#92400E]',
-  Assigned: 'text-[#1E3A5F]',
-  'Rescue in Progress': 'text-[#9A3412]',
-  Rescued: 'text-[#166534]',
-  Closed: 'text-[#525E55]',
+  'New Request': 'text-[#991B1B] dark:text-[#FCA5A5]',
+  Pending: 'text-[#92400E] dark:text-[#FCD34D]',
+  Assigned: 'text-[#1E3A5F] dark:text-[#93C5FD]',
+  'Rescue in Progress': 'text-[#9A3412] dark:text-[#FDBA74]',
+  Rescued: 'text-[#166534] dark:text-[#86EFAC]',
+  Closed: 'text-[#525E55] dark:text-[#9FB0A2]',
 };
 
 export const RiskLabel: React.FC<{ level: RiskLevel; className?: string }> = ({ level, className = '' }) => {
@@ -87,7 +103,7 @@ export const SafeImage: React.FC<SafeImageProps> = ({ src, alt, className = '', 
 };
 
 export const PrototypeNote: React.FC<{ text: string; className?: string }> = ({ text, className = '' }) => (
-  <p className={`text-xs text-[#525E55] leading-relaxed ${className}`}>
+  <p className={`text-xs text-[#525B54] dark:text-[#A8B9A0] leading-relaxed ${className}`}>
     {text}
   </p>
 );

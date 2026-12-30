@@ -39,6 +39,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
+import { LiveIntelligenceDesk } from '../components/LiveIntelligenceDesk';
 import {
   AI_PREDICTION_BASINS,
   DEFAULT_RISK_THRESHOLDS,
@@ -403,6 +404,9 @@ export const AIPredictionPage: React.FC = () => {
           />
         </div>
       </div>
+
+      {/* LIVE Multi-Source Telemetry & In-Browser 12-Tree ML Ensemble */}
+      <LiveIntelligenceDesk />
 
       {/* 3. PROTOTYPE TRANSPARENCY BANNER */}
       <div className="bg-[#F0EDE5] dark:bg-[#1B2B23] border border-[#DDD7C9] dark:border-[#2D4438] rounded-xl px-4 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">

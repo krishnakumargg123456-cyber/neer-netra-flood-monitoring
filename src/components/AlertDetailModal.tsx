@@ -236,7 +236,7 @@ export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
             <div className="md:col-span-7 rounded-xl overflow-hidden border border-[#E7E8E1] dark:border-[#24362D] min-h-[200px] bg-[#E8EFE7] relative">
               <div ref={miniMapRef} className="w-full h-full min-h-[200px]" />
-              <span className="absolute bottom-2 left-2 z-[400] px-2 py-0.5 rounded bg-white/92 text-[10px] font-medium text-[#183D32] border border-[#DCDAD0]">
+              <span className="absolute bottom-2 left-2 z-[400] px-2 py-0.5 rounded bg-white/92 dark:bg-[#16221C]/92 text-[10px] font-medium text-[#183D32] dark:text-[#EEF2EE] border border-[#DCDAD0] dark:border-[#2A3F34]">
                 © OpenStreetMap · River basin focus
               </span>
             </div>
@@ -328,7 +328,7 @@ export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
                   onUpdateStatus(alert.id, 'Resolved');
                   onClose();
                 }}
-                className="px-3.5 py-2 text-xs font-medium rounded-lg border border-[#DCDAD0] dark:border-[#2D4438] bg-white dark:bg-[#16221C] text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] cursor-pointer"
+                className="px-3.5 py-2 text-xs font-medium rounded-lg border border-[#DCDAD0] dark:border-[#2D4438] bg-white dark:bg-[#16221C] text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] cursor-pointer"
               >
                 Mark Resolved
               </button>

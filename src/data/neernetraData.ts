@@ -25,6 +25,10 @@ export const PHOTO_ASSETS = {
   priyankaAvatar: '/src/assets/images/avatar_priyanka_profile_1797821802414.jpg',
   communityTable: '/src/assets/images/community_preparedness_1797821296972.jpg',
   watershedTerrain: '/src/assets/images/mountain_terrain_watershed_1797821299371.jpg',
+  uttarakhandCloudburst: '/src/assets/images/showcase_uttarakhand_cloudburst.jpg',
+  ndrfCommand: '/src/assets/images/showcase_ndrf_command.jpg',
+  floodBlackout: '/src/assets/images/showcase_flood_blackout.jpg',
+  orbitalIndia: '/src/assets/images/showcase_orbital_india.jpg',
 };
 
 export const INITIAL_BASINS: RiverBasin[] = [
@@ -929,19 +933,19 @@ export const INITIAL_COMMUNITY_REPORTS: CommunityReport[] = [
 ];
 
 export const INITIAL_USERS: PlatformUser[] = [
-  { id: 'USR-01', name: 'Krishna Gupta', email: 'krishna.gupta@ciphernova.example', role: 'Admin', region: 'All India', status: 'Active', lastActive: 'Now' },
-  { id: 'USR-02', name: 'Minakshi Mishra', email: 'minakshi.mishra@ciphernova.example', role: 'Authority', region: 'All India', status: 'Active', lastActive: '2 min ago' },
-  { id: 'USR-03', name: 'Dr. Kavita Sharma', email: 'kavita.sharma@sdma.example', role: 'Authority', region: 'Assam', status: 'Active', lastActive: '5 min ago' },
-  { id: 'USR-04', name: 'Commandant R. Verma', email: 'r.verma@ndrf.example', role: 'Responder', region: 'Bihar', status: 'Active', lastActive: '12 min ago' },
-  { id: 'USR-05', name: 'Anil Nair', email: 'anil.nair@citizen.example', role: 'Citizen', region: 'Kerala', status: 'Active', lastActive: '38 min ago' },
-  { id: 'USR-06', name: 'Meenakshi Iyer', email: 'm.iyer@volunteer.example', role: 'Responder', region: 'Uttarakhand', status: 'Active', lastActive: '1 hr ago' },
+  { id: 'USR-01', name: 'Team CipherNova (Admin)', email: 'admin@ciphernova.example', role: 'Admin', region: 'All India', status: 'Active', lastActive: 'Now' },
+  { id: 'USR-02', name: 'Team CipherNova (Authority)', email: 'authority@ciphernova.example', role: 'Authority', region: 'All India', status: 'Active', lastActive: '2 min ago' },
+  { id: 'USR-03', name: 'Team CipherNova (Responder)', email: 'responder@ciphernova.example', role: 'Responder', region: 'Uttarakhand', status: 'Active', lastActive: '4 min ago' },
+  { id: 'USR-04', name: 'Team CipherNova (GIS Ops)', email: 'gis@ciphernova.example', role: 'Authority', region: 'All India', status: 'Active', lastActive: '6 min ago' },
+  { id: 'USR-05', name: 'Dr. Kavita Sharma', email: 'kavita.sharma@sdma.example', role: 'Authority', region: 'Assam', status: 'Active', lastActive: '11 min ago' },
+  { id: 'USR-06', name: 'Commandant R. Verma', email: 'r.verma@ndrf.example', role: 'Responder', region: 'Bihar', status: 'Active', lastActive: '18 min ago' },
 ];
 
 export const INITIAL_LOGS: ActivityLog[] = [
-  { id: 'LOG-101', actor: 'Krishna Gupta', role: 'Admin', action: 'Published updated safety preparedness checklist & PDF telemetry spec', module: 'Resources & Safety', timestamp: '18:02 IST' },
-  { id: 'LOG-102', actor: 'Minakshi Mishra', role: 'Authority', action: 'Reviewed NDMA/SDMA/CWC 19-API interoperability schema', module: 'Analytics & Reports', timestamp: '17:56 IST' },
-  { id: 'LOG-103', actor: 'Dr. Kavita Sharma', role: 'Authority', action: 'Verified community report RPT-501', module: 'Community', timestamp: '17:51 IST' },
-  { id: 'LOG-104', actor: 'Commandant R. Verma', role: 'Responder', action: 'Assigned TM-NDRF-09 to SOS-9013', module: 'Rescue Coordination', timestamp: '17:44 IST' },
+  { id: 'LOG-101', actor: 'Team CipherNova', role: 'Admin', action: 'Published NeerNetra platform update & 19-API spec', module: 'About & Architecture', timestamp: '18:02 IST' },
+  { id: 'LOG-102', actor: 'Team CipherNova', role: 'Authority', action: 'Verified IMD Day-1 (~85%) calibration & Langtang Lirung benchmark', module: 'AI Flood Prediction', timestamp: '17:58 IST' },
+  { id: 'LOG-103', actor: 'Team CipherNova', role: 'Responder', action: 'Validated 7-hop encrypted BLE mesh TTL relay & barometer drop trigger', module: 'Offline SOS Mesh', timestamp: '17:54 IST' },
+  { id: 'LOG-104', actor: 'Team CipherNova', role: 'Authority', action: 'Updated 1,200+ offline GIS tile manifest & Citizen APK triage UX', module: 'Live Flood Map', timestamp: '17:49 IST' },
   { id: 'LOG-105', actor: 'System Prototype', role: 'Admin', action: 'Synchronized 12 basin snapshots (~4.92 lakh citizen reach design)', module: 'Live Flood Map', timestamp: '17:30 IST' },
 ];
 

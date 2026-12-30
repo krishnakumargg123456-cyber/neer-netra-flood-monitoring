@@ -10,6 +10,7 @@ import { WorkspaceShell } from './components/AppShell';
 import { EmergencySirenOverlay } from './components/EmergencySirenOverlay';
 import { AuthModal } from './components/AuthModal';
 import { CommandPalette } from './components/CommandPalette';
+import { JuryPitchModal } from './components/JuryPitchModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HomePage } from './pages/HomePage';
 
@@ -144,6 +145,7 @@ export default function App() {
       <PlatformProvider>
         <ModuleRouter />
         <CommandPalette />
+        <JuryPitchModal />
         <AuthModal />
         <EmergencySirenOverlay />
       </PlatformProvider>
