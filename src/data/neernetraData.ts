@@ -29,6 +29,9 @@ export const PHOTO_ASSETS = {
   ndrfCommand: '/src/assets/images/showcase_ndrf_command.jpg',
   floodBlackout: '/src/assets/images/showcase_flood_blackout.jpg',
   orbitalIndia: '/src/assets/images/showcase_orbital_india.jpg',
+  fieldGauge: '/src/assets/images/field_hydro_gauge_india.jpg',
+  evacShelter: '/src/assets/images/evacuation_shelter_india.jpg',
+  citizenValleyPhone: '/src/assets/images/citizen_phone_monsoon_valley.jpg',
 };
 
 export const INITIAL_BASINS: RiverBasin[] = [

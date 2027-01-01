@@ -273,7 +273,7 @@ export const InteroperabilityHub: React.FC = () => {
                   type="button"
                   disabled={testing}
                   onClick={() => void handleTestLive()}
-                  className="px-3.5 py-1.5 rounded-full bg-[#FCD34D] hover:bg-[#FBBF24] disabled:opacity-60 text-[#183D32] text-[11px] font-bold inline-flex items-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap"
+                  className="px-3.5 py-1.5 rounded-md bg-white hover:bg-[#E7EEE8] disabled:opacity-60 text-[#10211B] text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   {testing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
                   Execute Live

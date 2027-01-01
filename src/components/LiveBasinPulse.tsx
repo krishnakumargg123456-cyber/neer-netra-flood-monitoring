@@ -141,22 +141,22 @@ export const LiveBasinPulse: React.FC = () => {
             type="button"
             onClick={() => void handleSyncLive(true)}
             disabled={syncing}
-            className="px-3.5 py-1.5 rounded-full bg-[#16794F] hover:bg-[#1E9160] disabled:opacity-65 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
+            className="px-3.5 py-1.5 rounded-md bg-[#13342A] hover:bg-[#0D241D] disabled:opacity-65 text-white text-[11.5px] font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-            {syncing ? 'Syncing 12 Basins…' : syncMeta ? 'Re-Sync Live Weather' : 'Sync Live Weather (12)'}
+            {syncing ? 'Syncing…' : syncMeta ? 'Refresh Weather' : 'Sync Weather'}
           </button>
 
-          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-full bg-[#F0EDE5] dark:bg-[#16221C] border border-[#E2DDD0] dark:border-[#24362D]">
+          <div className="inline-flex flex-wrap items-center gap-0.5 p-1 rounded-lg bg-[#EFECE4] dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#23332B]">
             {(['All', 'High', 'Moderate', 'Low'] as const).map((tier) => (
               <button
                 key={tier}
                 type="button"
                 onClick={() => setFilter(tier)}
-                className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   filter === tier
-                    ? 'bg-[#183D32] text-white shadow-xs'
-                    : 'text-[#525B54] dark:text-[#A8B9A0] hover:text-[#183D32] dark:hover:text-white'
+                    ? 'bg-white dark:bg-[#23332B] text-[#13342A] dark:text-white shadow-2xs'
+                    : 'text-[#525B54] dark:text-[#98ADA0] hover:text-[#13342A] dark:hover:text-white'
                 }`}
               >
                 {tier} <span className="opacity-75 tabular-nums">({counts[tier]})</span>
@@ -189,7 +189,7 @@ export const LiveBasinPulse: React.FC = () => {
           return (
             <article
               key={basin.id}
-              className="nn-card-lift bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 shadow-[0_4px_18px_rgba(24,61,50,0.05)]"
+              className="nn-card-lift bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#23332B] rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-4"
             >
               <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">

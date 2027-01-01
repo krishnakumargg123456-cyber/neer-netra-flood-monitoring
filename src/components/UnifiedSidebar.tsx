@@ -121,7 +121,7 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-white dark:bg-[#131E18] border-r border-[#E7E8E1] dark:border-[#24362D]">
+    <div className="flex flex-col h-full w-full bg-white dark:bg-[#121B17] border-r border-[#E2E2DC] dark:border-[#23332B]">
       {/* Brand Header */}
       <div className="relative px-3.5 pt-4 pb-3 flex flex-col items-center text-center shrink-0">
         {showCloseButton && (

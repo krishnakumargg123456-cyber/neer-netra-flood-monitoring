@@ -195,16 +195,16 @@ export const WorkspaceShell: React.FC<{ children: React.ReactNode }> = ({ childr
   const currentTitle = NAV_LABELS[language][activeModule] || 'Workspace';
 
   return (
-    <div className="min-h-screen flex bg-[#FAFAF7] dark:bg-[#101915] text-[#242824] dark:text-[#EEF2EE]">
-      {/* Fixed Left Sidebar (Matches HomePage w-[184px] identically) */}
-      <aside className="hidden lg:block fixed top-0 left-0 bottom-0 w-[184px] z-40">
+    <div className="min-h-screen flex bg-[#F6F6F2] dark:bg-[#0E1512] text-[#1C201D] dark:text-[#ECF1ED]">
+      {/* Fixed Left Sidebar (Matches HomePage w-[188px] identically) */}
+      <aside className="hidden lg:block fixed top-0 left-0 bottom-0 w-[188px] z-40">
         <UnifiedSidebar />
       </aside>
 
       {/* Mobile Drawer */}
       {drawerOpen && (
         <div className="fixed inset-0 z-[1000] lg:hidden flex">
-          <div className="w-[220px] h-full shadow-2xl">
+          <div className="w-[228px] h-full shadow-2xl">
             <UnifiedSidebar
               onNavigate={() => setDrawerOpen(false)}
               showCloseButton
@@ -220,8 +220,8 @@ export const WorkspaceShell: React.FC<{ children: React.ReactNode }> = ({ childr
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 lg:ml-[184px] flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 h-16 bg-[#FAFAF7]/95 dark:bg-[#101915]/95 backdrop-blur-sm border-b border-[#E7E8E1] dark:border-[#24362D] px-4 sm:px-8 flex items-center justify-between gap-4">
+      <div className="flex-1 lg:ml-[188px] flex flex-col min-w-0">
+        <header className="sticky top-0 z-30 h-15 bg-[#F6F6F2]/95 dark:bg-[#0E1512]/95 backdrop-blur-sm border-b border-[#E2E2DC] dark:border-[#23332B] px-4 sm:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"

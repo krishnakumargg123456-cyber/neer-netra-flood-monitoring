@@ -33,7 +33,6 @@ import {
   TECHNICAL_APPROACH_PIPELINE,
 } from '../data/pdfContent';
 import { usePlatform } from '../context/PlatformContext';
-import { HydroContourCanvas } from './ShowcaseMotion';
 
 const STREAM_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   weather: CloudRain,
@@ -162,34 +161,23 @@ export const InteractivePipelineVisualizer: React.FC = () => {
   const selectedStage = TECHNICAL_APPROACH_PIPELINE[selectedStageIdx];
 
   return (
-    <div className="relative rounded-3xl overflow-hidden bg-[#0B1E18] border border-[#1E4438] text-[#FAFAF7] shadow-[0_22px_60px_rgba(11,30,24,0.3)]">
-      {/* Subtle Live Topographic Contour Background */}
-      <HydroContourCanvas className="absolute inset-0 w-full h-full opacity-80" density={8} />
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-br from-[#081712]/70 via-transparent to-[#0D2820]/75 pointer-events-none"
-      />
-
-      <div className="relative z-10 p-5 sm:p-8 lg:p-10 space-y-6">
+    <div className="relative rounded-xl overflow-hidden bg-[#0D1A15] border border-white/10 text-[#F5F7F5]">
+      <div className="relative z-10 p-4 sm:p-6 space-y-5">
         {/* Top Bar + Mode Switcher */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div className="space-y-1.5 max-w-2xl">
-            <div className="inline-flex items-center gap-2 text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#FCD34D]">
-              <Zap className="w-3.5 h-3.5" />
-              Live Engine Simulation · Core Architecture
-            </div>
-            <h2 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold text-white leading-tight">
-              AI Risk Fusion &amp; Offline BLE Mesh Relay
-            </h2>
-            <p className="text-xs sm:text-sm text-[#C8D9CE] leading-relaxed">
-              Inject real-world sensor spikes to test the RF + LSTM scoring pipeline, simulate an encrypted SOS packet crossing a cellular blackout, or inspect all 6 system layers.
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="space-y-1 max-w-2xl">
+            <h3 className="font-display text-xl sm:text-2xl font-semibold text-white leading-tight">
+              AI risk fusion &amp; 7-hop BLE mesh relay
+            </h3>
+            <p className="text-xs text-[#AFC2B7] leading-relaxed">
+              Toggle real-world sensor anomalies to test scoring, simulate an encrypted SOS packet through a cellular blackout, or inspect all 6 layers.
             </p>
           </div>
 
           <div
             role="tablist"
             aria-label="Interactive architecture views"
-            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-black/35 border border-white/15 backdrop-blur-sm shrink-0"
+            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-black/30 border border-white/10 shrink-0"
           >
             {[
               { id: 'ai' as const, label: 'AI Core Simulator' },
@@ -202,10 +190,10 @@ export const InteractivePipelineVisualizer: React.FC = () => {
                 aria-selected={tab === item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`px-3.5 py-2 rounded-xl text-[11.5px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-3 py-1.5 rounded-md text-[11.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   tab === item.id
-                    ? 'bg-[#FCD34D] text-[#183D32] shadow-sm'
-                    : 'text-[#DCE5DD] hover:bg-white/10'
+                    ? 'bg-white text-[#0D1A15]'
+                    : 'text-[#C8D9CE] hover:bg-white/10'
                 }`}
               >
                 {item.label}
@@ -254,10 +242,10 @@ export const InteractivePipelineVisualizer: React.FC = () => {
                       key={stream.id}
                       type="button"
                       onClick={() => toggleSpike(stream.id)}
-                      className={`w-full text-left rounded-xl p-3 border transition-all cursor-pointer flex items-center justify-between gap-2.5 ${
+                      className={`w-full text-left rounded-lg p-3 border transition-colors cursor-pointer flex items-center justify-between gap-2.5 ${
                         active
-                          ? 'bg-white/14 border-[#FCD34D] shadow-[0_0_20px_rgba(252,211,77,0.16)]'
-                          : 'bg-black/28 border-white/12 hover:bg-white/8'
+                          ? 'bg-white/12 border-white/55'
+                          : 'bg-black/22 border-white/10 hover:bg-white/[0.06]'
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">

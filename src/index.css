@@ -2,21 +2,22 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Playfair Display", Georgia, serif;
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-display: "Newsreader", "Playfair Display", Georgia, serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-canvas: #FAFAF7;
-  --color-beige: #F0EDE5;
+  --color-canvas: #F6F6F2;
+  --color-surface: #FFFFFF;
+  --color-beige: #EFECE4;
   --color-beige-dark: #E2DDD0;
-  --color-sage-tint: #E8F0E7;
-  --color-sage: #A8B9A0;
-  --color-forest: #183D32;
-  --color-forest-deep: #112D24;
-  --color-forest-mid: #244B3B;
-  --color-ink: #242824;
+  --color-sage-tint: #E7EEE8;
+  --color-sage: #8EA396;
+  --color-forest: #13342A;
+  --color-forest-deep: #0D241D;
+  --color-forest-mid: #1F473B;
+  --color-ink: #1C201D;
   --color-ink-muted: #525B54;
-  --color-hairline: #E7E8E1;
+  --color-hairline: #E2E2DC;
 }
 
 @layer base {
@@ -25,16 +26,19 @@
     background-color: var(--color-canvas);
     color: var(--color-ink);
     scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   html.dark {
-    background-color: #101915;
-    color: #EEF2EE;
+    background-color: #0E1512;
+    color: #ECF1ED;
   }
 
   h1, h2, .font-display {
     font-family: var(--font-display);
     text-wrap: balance;
+    font-optical-sizing: auto;
   }
 
   .tabular-nums {
@@ -42,23 +46,23 @@
   }
 
   *:focus-visible {
-    outline: 2px solid #183D32;
+    outline: 2px solid #13342A;
     outline-offset: 2px;
   }
 
   html.dark *:focus-visible {
-    outline-color: #A8B9A0;
+    outline-color: #8FBFA0;
   }
 }
 
 /* =====================================================================
  * NeerNetra — Team CipherNova Motion System
- * GPU-composited, fluid, mission-critical animations; respects reduced motion.
+ * Restrained, physical micro-interactions. No glows, no lasers, no noise.
  * ===================================================================== */
 @keyframes nn-enter-up {
   from {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
@@ -68,34 +72,21 @@
 
 @keyframes nn-flow-dash {
   from {
-    stroke-dashoffset: 48;
+    stroke-dashoffset: 32;
   }
   to {
     stroke-dashoffset: 0;
   }
 }
 
-@keyframes nn-pulse-ring {
-  0% {
-    transform: scale(0.82);
-    opacity: 0.72;
-  }
-  70% {
-    transform: scale(1.65);
+@keyframes nn-tab-in {
+  from {
     opacity: 0;
+    transform: translateY(6px);
   }
-  100% {
-    transform: scale(1.65);
-    opacity: 0;
-  }
-}
-
-@keyframes nn-float {
-  0%, 100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-6px);
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
@@ -108,24 +99,15 @@
   }
 }
 
-@keyframes nn-shimmer {
-  0% {
-    background-position: -200% center;
-  }
-  100% {
-    background-position: 200% center;
-  }
-}
-
 @keyframes nn-packet-travel {
   0% {
     left: 0%;
     opacity: 0;
   }
-  10% {
+  15% {
     opacity: 1;
   }
-  90% {
+  85% {
     opacity: 1;
   }
   100% {
@@ -135,57 +117,48 @@
 }
 
 .nn-enter {
-  animation: nn-enter-up 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: nn-enter-up 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .nn-enter-delay-1 {
-  animation: nn-enter-up 620ms cubic-bezier(0.22, 1, 0.36, 1) 90ms both;
+  animation: nn-enter-up 480ms cubic-bezier(0.22, 1, 0.36, 1) 70ms both;
 }
 
 .nn-enter-delay-2 {
-  animation: nn-enter-up 620ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both;
+  animation: nn-enter-up 480ms cubic-bezier(0.22, 1, 0.36, 1) 140ms both;
 }
 
 .nn-enter-delay-3 {
-  animation: nn-enter-up 620ms cubic-bezier(0.22, 1, 0.36, 1) 260ms both;
+  animation: nn-enter-up 480ms cubic-bezier(0.22, 1, 0.36, 1) 200ms both;
 }
 
 .nn-flow-line {
-  stroke-dasharray: 8 8;
-  animation: nn-flow-dash 1.35s linear infinite;
+  stroke-dasharray: 6 6;
+  animation: nn-flow-dash 1.8s linear infinite;
 }
 
+.nn-radar-sweep {
+  animation: nn-radar-sweep 7s linear infinite;
+}
+
+.nn-tab-enter {
+  animation: nn-tab-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.nn-packet-dot {
+  animation: nn-packet-travel 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Crisp subtle status pulse (strictly restrained) */
 .nn-pulse-beacon {
   position: relative;
 }
 
-.nn-pulse-beacon::after {
-  content: "";
-  position: absolute;
-  inset: -2px;
-  border-radius: 9999px;
-  border: 2px solid currentColor;
-  animation: nn-pulse-ring 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
-  pointer-events: none;
-}
-
-.nn-float {
-  animation: nn-float 5.2s ease-in-out infinite;
-}
-
-.nn-radar-sweep {
-  animation: nn-radar-sweep 6s linear infinite;
-}
-
-.nn-shimmer-badge {
-  background-size: 220% auto;
-  animation: nn-shimmer 4.5s linear infinite;
-}
-
+/* Quiet card hover lift — zero neon shadows */
 .nn-card-lift {
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 220ms ease;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms ease,
+    border-color 180ms ease;
 }
 
 .nn-card-lift:hover {
@@ -193,72 +166,23 @@
 }
 
 .nn-card-lift:active {
-  transform: translateY(0px) scale(0.992);
-}
-
-@keyframes nn-tab-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.992);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes nn-orb-drift {
-  0%, 100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(28px, -18px, 0) scale(1.08);
-  }
-}
-
-@keyframes nn-scan-line {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(220%);
-  }
-}
-
-.nn-tab-enter {
-  animation: nn-tab-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.nn-orb-drift {
-  animation: nn-orb-drift 11s ease-in-out infinite;
-}
-
-.nn-orb-drift-slow {
-  animation: nn-orb-drift 15s ease-in-out infinite reverse;
-}
-
-.nn-scan-beam {
-  animation: nn-scan-line 4.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-}
-
-.nn-packet-dot {
-  animation: nn-packet-travel 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  transform: translateY(0px) scale(0.995);
 }
 
 .nn-hero-glow {
-  box-shadow: 0 18px 50px -12px rgba(24, 61, 50, 0.2), 0 0 0 1px rgba(24, 61, 50, 0.08);
+  box-shadow: 0 12px 32px -12px rgba(13, 36, 29, 0.16), 0 0 0 1px rgba(19, 52, 42, 0.08);
 }
 
 html.dark .nn-hero-glow {
-  box-shadow: 0 24px 64px -12px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(168, 209, 181, 0.14);
+  box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(143, 191, 160, 0.12);
 }
 
 /* Scroll reveal helper */
 .nn-reveal {
   opacity: 0;
-  transform: translateY(18px);
-  transition: opacity 560ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 560ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform: translateY(12px);
+  transition: opacity 440ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 440ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .nn-reveal.is-visible {
@@ -266,25 +190,25 @@ html.dark .nn-hero-glow {
   transform: translateY(0);
 }
 
-/* Subtle architectural grid overlay for dark command panels */
+/* Hairline architectural grid only for structural diagrams */
 .nn-grid-bg {
-  background-image: linear-gradient(to right, rgba(168, 209, 181, 0.06) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(168, 209, 181, 0.06) 1px, transparent 1px);
-  background-size: 32px 32px;
+  background-image: linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 28px 28px;
 }
 
-/* Custom Leaflet overrides to blend cleanly with warm natural aesthetic */
+/* Custom Leaflet overrides blending into natural stone canvas */
 .leaflet-container {
   font-family: var(--font-sans);
-  background-color: #1E3328;
+  background-color: #162820;
   z-index: 1;
 }
 
 .leaflet-popup-content-wrapper {
   border-radius: 8px;
-  box-shadow: 0 6px 22px rgba(24, 61, 50, 0.16);
-  border: 1px solid #E7E8E1;
-  color: #242824;
+  box-shadow: 0 6px 20px rgba(13, 36, 29, 0.14);
+  border: 1px solid #E2E2DC;
+  color: #1C201D;
   background-color: #FFFFFF;
 }
 
@@ -293,13 +217,13 @@ html.dark .nn-hero-glow {
 }
 
 .leaflet-control-zoom a {
-  background-color: rgba(24, 38, 31, 0.88) !important;
+  background-color: rgba(16, 28, 22, 0.9) !important;
   color: #FFFFFF !important;
-  border-color: rgba(255, 255, 255, 0.2) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
 }
 
 .leaflet-control-zoom a:hover {
-  background-color: #183D32 !important;
+  background-color: #13342A !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

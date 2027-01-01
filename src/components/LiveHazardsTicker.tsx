@@ -84,11 +84,11 @@ export const LiveHazardsTicker: React.FC = () => {
   return (
     <section
       aria-label="Live Satellite Feeds and Platform Status"
-      className="rounded-2xl bg-white dark:bg-[#131F19] border border-[#DCE0D8] dark:border-[#24362D] shadow-xs overflow-hidden"
+      className="rounded-xl bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#23332B] overflow-hidden"
     >
-      <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[#E7E8E1] dark:divide-[#24362D]">
+      <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[#E7E7E0] dark:divide-[#23332B]">
         {/* Left: Clean Live Provider Status */}
-        <div className="lg:col-span-5 p-4 sm:p-5 flex flex-col justify-between gap-3 bg-[#FAFAF7] dark:bg-[#0F1914]">
+        <div className="lg:col-span-5 p-4 sm:p-5 flex flex-col justify-between gap-3 bg-[#F6F6F2] dark:bg-[#0E1512]">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10px] font-mono font-semibold uppercase tracking-[0.14em] text-[#525B54] dark:text-[#9CB0A1] inline-flex items-center gap-1.5">
               <Radio className="w-3.5 h-3.5 text-[#16A34A]" />

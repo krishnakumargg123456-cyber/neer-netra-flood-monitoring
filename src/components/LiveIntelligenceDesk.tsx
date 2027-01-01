@@ -338,26 +338,27 @@ export const LiveIntelligenceDesk: React.FC = () => {
   const isStressModified = rainMultiplier !== 1 || soilBonusPct !== 0 || damReleasePct !== 0;
 
   return (
-    <section className="rounded-3xl bg-white dark:bg-[#131F19] border border-[#DCE1D9] dark:border-[#243B30] shadow-[0_12px_38px_rgba(24,61,50,0.08)] overflow-hidden">
-      {/* Top Command Bar */}
-      <div className="px-5 sm:px-7 py-5 bg-gradient-to-r from-[#0E261F] via-[#15362C] to-[#0E261F] text-white flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+    <section className="rounded-xl bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#23332B] overflow-hidden">
+      {/* Crisp Architectural Header (Replaces Loud Dark Gradient) */}
+      <div className="px-5 sm:px-7 py-5 bg-white dark:bg-[#141E19] border-b border-[#E7E7E0] dark:border-[#23332B] flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em]">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#16A34A]/25 border border-[#4ADE80]/50 text-[#86EFAC]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#4ADE80] nn-pulse-beacon" />
-              {loading ? 'Fetching Live Feeds…' : wx ? `${wx.sourceState.toUpperCase()} API TELEMETRY` : 'OFFLINE'}
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium uppercase tracking-[0.1em] text-[#525B54] dark:text-[#98ADA0]">
+            <span className="inline-flex items-center gap-1.5 text-[#13342A] dark:text-[#8FBFA0] font-semibold">
+              <span className={`w-2 h-2 rounded-full ${loading ? 'bg-[#D97706]' : wx ? 'bg-[#15803D]' : 'bg-[#737C75]'}`} />
+              {loading ? 'Updating telemetry' : wx ? `${wx.sourceState} telemetry` : 'Offline'}
             </span>
-            <span className="text-[#A8D1B5] font-mono">
+            <span className="text-[#C8C8BF] dark:text-[#33463C]">·</span>
+            <span className="font-mono normal-case tracking-normal text-[#525B54] dark:text-[#98ADA0]">
               {inferenceEngine === 'backend-ml'
-                ? 'BACKEND RF-25 + LogReg · SQLite Logged'
+                ? 'NeerNetra-HydroRF-v2.1 (API + SQLite)'
                 : 'NeerNetra-HydroRF-v2.1 · 25-Tree RF + LogReg'}
             </span>
           </div>
-          <h2 className="font-display text-2xl sm:text-[26px] font-bold text-white">
-            Live Multi-Source Flood Intelligence &amp; ML Ensemble
+          <h2 className="font-display text-2xl sm:text-[30px] font-semibold tracking-tight text-[#1C201D] dark:text-white leading-tight">
+            Live basin forecast &amp; runoff curve
           </h2>
-          <p className="text-xs text-[#C8D9CE]">
-            Real Open-Meteo rainfall, 72h forecast, soil saturation, GloFAS river discharge &amp; USGS seismic feeds scored live by trained <strong className="text-white">25-Tree Random Forest + Logistic Regression</strong> (86.8% Acc · 0.939 AUC) and SCS-CN hydrograph routing.
+          <p className="text-xs sm:text-[13px] text-[#525B54] dark:text-[#A4B5AA] max-w-2xl">
+            Real Open-Meteo rainfall, 72-hour precipitation forecast, soil saturation, GloFAS river discharge, and USGS seismic feeds scored by the trained 25-tree Random Forest and Logistic Regression ensemble (86.8% accuracy, 0.939 ROC-AUC).
           </p>
         </div>
 
@@ -383,15 +384,15 @@ export const LiveIntelligenceDesk: React.FC = () => {
                 isUserGps: false,
               });
             }}
-            className="h-9 px-3 rounded-full bg-white/12 border border-white/25 text-white text-xs font-semibold focus:outline-none cursor-pointer"
+            className="h-9 px-3 rounded-md bg-[#F6F6F2] dark:bg-[#0E1512] border border-[#DEDED7] dark:border-[#2A3C33] text-[#1C201D] dark:text-white text-xs font-medium focus:outline-none cursor-pointer"
           >
             {selectedLoc.isUserGps && (
-              <option value="__gps__" className="bg-[#0E261F] text-white">
+              <option value="__gps__">
                 My GPS ({selectedLoc.lat}°N, {selectedLoc.lng}°E)
               </option>
             )}
             {basins.map((b) => (
-              <option key={b.id} value={b.id} className="bg-[#0E261F] text-white">
+              <option key={b.id} value={b.id}>
                 {b.name} — {b.state}
               </option>
             ))}
@@ -400,7 +401,7 @@ export const LiveIntelligenceDesk: React.FC = () => {
           <button
             type="button"
             onClick={handleUseMyGps}
-            className="h-9 px-3.5 rounded-full bg-[#FCD34D] hover:bg-[#FBBF24] text-[#183D32] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="h-9 px-3.5 rounded-md bg-[#13342A] hover:bg-[#0D241D] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
           >
             <LocateFixed className="w-3.5 h-3.5" />
             Use My GPS
@@ -411,7 +412,7 @@ export const LiveIntelligenceDesk: React.FC = () => {
             onClick={() => void loadAllLiveFeeds(selectedLoc, true)}
             disabled={loading}
             aria-label="Refresh live API telemetry"
-            className="h-9 px-3 rounded-full bg-white/12 hover:bg-white/20 border border-white/20 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            className="h-9 px-3 rounded-md bg-[#F6F6F2] dark:bg-[#0E1512] hover:bg-[#EFECE4] dark:hover:bg-[#1D2B24] border border-[#DEDED7] dark:border-[#2A3C33] text-[#1C201D] dark:text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 transition-colors"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
@@ -420,7 +421,7 @@ export const LiveIntelligenceDesk: React.FC = () => {
       </div>
 
       {/* Live Status Strip */}
-      <div className="px-5 sm:px-7 py-2.5 bg-[#F4F6F2] dark:bg-[#0F1A14] border-b border-[#E7E8E1] dark:border-[#24362D] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#525B54] dark:text-[#A8B9A0]">
+      <div className="px-5 sm:px-7 py-2.5 bg-[#F6F6F2] dark:bg-[#0E1512] border-b border-[#E7E7E0] dark:border-[#23332B] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#525B54] dark:text-[#98ADA0]">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <span>
             Weather: <strong className="text-[#183D32] dark:text-[#86EFAC]">{wx ? `${wx.sourceState.toUpperCase()} (${wx.latencyMs}ms)` : '—'}</strong>
@@ -481,7 +482,7 @@ export const LiveIntelligenceDesk: React.FC = () => {
 
         {/* Sub-Tabs */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#F0EDE5] dark:bg-[#0F1914] border border-[#E2DDD0] dark:border-[#24362D]">
+          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#F6F6F2] dark:bg-[#0E1512] border border-[#E2E2DC] dark:border-[#23332B]">
             {[
               { id: 'ml' as const, label: 'Live ML Forecast (25 Trees)', icon: BrainCircuit },
               { id: 'discharge' as const, label: 'GloFAS River Discharge', icon: Waves },
@@ -493,10 +494,10 @@ export const LiveIntelligenceDesk: React.FC = () => {
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className={`px-3.5 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                  className={`px-3 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                     tab === item.id
-                      ? 'bg-[#183D32] text-white shadow-xs'
-                      : 'text-[#525B54] dark:text-[#A8B9A0] hover:text-[#183D32] dark:hover:text-white'
+                      ? 'bg-[#13342A] text-white'
+                      : 'text-[#525B54] dark:text-[#A8B9A0] hover:text-[#13342A] dark:hover:text-white'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -511,7 +512,7 @@ export const LiveIntelligenceDesk: React.FC = () => {
               <button
                 type="button"
                 onClick={() => openBasinOnMap(selectedLoc.id)}
-                className="px-3 py-1.5 rounded-full border border-[#E7E8E1] dark:border-[#2A3F34] text-xs font-semibold text-[#183D32] dark:text-[#A8D1B5] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] cursor-pointer"
+                className="px-3 py-1.5 rounded-md border border-[#DEDED7] dark:border-[#2A3C33] text-xs font-medium text-[#13342A] dark:text-[#B8D4C2] hover:bg-[#F6F6F2] dark:hover:bg-[#1D2B24] cursor-pointer"
               >
                 Open Basin on Map
               </button>
@@ -519,7 +520,7 @@ export const LiveIntelligenceDesk: React.FC = () => {
             <button
               type="button"
               onClick={handleExportJson}
-              className="px-3 py-1.5 rounded-lg border border-[#E7E8E1] dark:border-[#2A3F34] text-xs font-semibold text-[#183D32] dark:text-[#DCE5DD] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] inline-flex items-center gap-1 cursor-pointer"
+              className="px-3 py-1.5 rounded-md border border-[#DEDED7] dark:border-[#2A3C33] text-xs font-medium text-[#1C201D] dark:text-[#DCE5DD] hover:bg-[#F6F6F2] dark:hover:bg-[#1D2B24] inline-flex items-center gap-1 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               Export JSON
@@ -527,7 +528,7 @@ export const LiveIntelligenceDesk: React.FC = () => {
             <button
               type="button"
               onClick={handlePublishLiveAdvisory}
-              className="px-3.5 py-1.5 rounded-lg bg-[#183D32] hover:bg-[#112D24] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-1.5 rounded-md bg-[#13342A] hover:bg-[#0D241D] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <BellPlus className="w-3.5 h-3.5" />
               Publish Advisory
@@ -557,7 +558,7 @@ export const LiveIntelligenceDesk: React.FC = () => {
           <div className="space-y-5">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
               {/* Left: Live Score Gauge + Feature Attribution */}
-              <div className="lg:col-span-4 rounded-2xl bg-[#0D211B] border border-[#244B3B] text-white p-5 flex flex-col justify-between gap-4">
+              <div className="lg:col-span-4 rounded-xl bg-[#10211B] border border-[#20382F] text-white p-5 flex flex-col justify-between gap-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="text-[10px] font-mono uppercase tracking-wider text-[#A8D1B5]">
