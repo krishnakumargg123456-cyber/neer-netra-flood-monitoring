@@ -33,12 +33,54 @@ export const LiveOsrmRouteCard: React.FC = () => {
     setError(null);
     const res = await apiRequest<OsrmRoutePayload>(
       `/api/v1/routing/safe-path?fromLat=${encodeURIComponent(lat)}&fromLng=${encodeURIComponent(lng)}`,
-      { timeoutMs: 10000 }
+      { timeoutMs: 8000 }
     );
     if (res.ok && res.data) {
       setRoute(res.data);
-    } else {
-      setError(res.error || 'Could not compute route (start backend via npm run dev:full).');
+      setLoading(false);
+      return;
+    }
+
+    // Direct browser OSRM fallback for static deployments (e.g. Vercel)
+    try {
+      const fLat = Number(lat);
+      const fLng = Number(lng);
+      const target = activeBasin.coordinates;
+      const sheltersRes = await import('../data/neernetraData');
+      const pool = sheltersRes.INITIAL_SHELTERS;
+      const haversine = (a: number, b: number, c: number, d: number) => {
+        const R = 6371;
+        const dLat = ((c - a) * Math.PI) / 180;
+        const dLng = ((d - b) * Math.PI) / 180;
+        const x = Math.sin(dLat / 2) ** 2 + Math.cos((a * Math.PI) / 180) * Math.cos((c * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+        return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+      };
+      const nearest = [...pool].sort((s1, s2) => haversine(fLat, fLng, s1.lat, s1.lng) - haversine(fLat, fLng, s2.lat, s2.lng))[0];
+      const toLat = nearest ? nearest.lat : target[0];
+      const toLng = nearest ? nearest.lng : target[1];
+      const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${fLng.toFixed(5)},${fLat.toFixed(5)};${toLng.toFixed(5)},${toLat.toFixed(5)}?overview=full&geometries=geojson&steps=true`;
+      const r = await fetch(osrmUrl);
+      if (!r.ok) throw new Error('OSRM unreachable');
+      const json = await r.json();
+      const rt = json.routes?.[0];
+      if (!rt) throw new Error('No road route returned');
+      setRoute({
+        route_status: 'CLEAR_ROAD_ROUTE',
+        distance_km: Number(((rt.distance || 0) / 1000).toFixed(2)),
+        est_drive_min: Math.max(1, Math.round((rt.duration || 0) / 60)),
+        est_walk_min: Math.max(2, Math.round(((rt.distance || 0) / 1000 / 4.5) * 60)),
+        coordinates: (rt.geometry?.coordinates || []).map(([lngPt, latPt]: [number, number]) => [latPt, lngPt]),
+        steps: (rt.legs?.[0]?.steps || []).slice(0, 6).map((s: { maneuver?: { type?: string }; name?: string; distance?: number }) => ({
+          instruction: `${s.maneuver?.type || 'Continue'} ${s.name || ''}`.trim(),
+          distanceM: Math.round(s.distance || 0),
+        })),
+        provider: 'OSRM Live Road Graph',
+        sourceState: 'live',
+        latencyMs: 0,
+        target_shelter: nearest ? { id: nearest.id, name: nearest.name, district: nearest.district, elevationM: nearest.elevationM, lat: nearest.lat, lng: nearest.lng } : null,
+      });
+    } catch {
+      setError('Live road routing service is temporarily unreachable. Check connection and retry.');
     }
     setLoading(false);
   };

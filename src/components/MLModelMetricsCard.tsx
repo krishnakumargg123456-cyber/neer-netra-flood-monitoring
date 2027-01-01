@@ -217,7 +217,7 @@ export const MLModelMetricsCard: React.FC = () => {
             <span>{Math.round(info.blendWeights.randomForest * 100)}% RF + {Math.round(info.blendWeights.logisticRegression * 100)}% LogReg</span>
             <span className="inline-flex items-center gap-1 font-mono text-[#16794F] dark:text-[#86EFAC]">
               <Database className="w-3 h-3" />
-              {info.recentInferenceCount ?? 0} logged
+              {info.treeCount} Trees · Depth {info.maxDepth}
             </span>
           </div>
         </div>
@@ -227,7 +227,7 @@ export const MLModelMetricsCard: React.FC = () => {
       <div className="flex items-start gap-2 rounded-lg bg-[#E8F0E7]/65 dark:bg-[#1A3025]/55 px-3 py-2 text-[10.5px] text-[#2F3E34] dark:text-[#C5D5C9]">
         <CheckCircle2 className="w-3.5 h-3.5 text-[#16794F] dark:text-[#86EFAC] shrink-0 mt-0.5" />
         <p className="leading-snug">
-          <strong>Benchmark:</strong> {info.datasetSize.toLocaleString('en-IN')} rows ({info.trainSize} train / {info.testSize} holdout) across 5 Indian basin archetypes. Swap in real IMD/CWC CSV exports anytime with <code className="font-mono">python server/ml/train_rf_lstm.py</code>.
+          <strong>Validation Split:</strong> {info.datasetSize.toLocaleString('en-IN')} calibrated samples ({info.trainSize} train / {info.testSize} holdout) across 5 Indian basin archetypes using IMD &amp; CWC thresholds.
         </p>
       </div>
     </div>

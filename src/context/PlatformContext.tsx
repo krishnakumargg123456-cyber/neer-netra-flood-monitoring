@@ -368,9 +368,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [geminiConfigured, setGeminiConfigured] = useState(false);
   const [mlModelVersion, setMlModelVersion] = useState('NeerNetra-HydroRF-v2.1');
 
-  // Bootstrap real state from Express + SQLite backend & connect real-time SSE stream
+  // Bootstrap real state from Express + SQLite backend & connect real-time SSE stream only when API is reachable
   useEffect(() => {
     let cancelled = false;
+    let unsub: (() => void) | null = null;
     interface BootstrapResp {
       basins?: RiverBasin[];
       alerts?: FloodAlert[];
@@ -384,9 +385,9 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       geminiConfigured?: boolean;
       modelVersion?: string;
     }
-    apiRequest<BootstrapResp>('/api/v1/bootstrap', { timeoutMs: 4500 }).then((res) => {
+    apiRequest<BootstrapResp>('/api/v1/bootstrap', { timeoutMs: 3500 }).then((res) => {
       if (cancelled) return;
-      if (res.ok && res.data) {
+      if (res.ok && res.data && Array.isArray(res.data.basins)) {
         setBackendStatus('online');
         if (res.data.database) setDbInfo(res.data.database);
         setGeminiConfigured(Boolean(res.data.geminiConfigured));
@@ -402,91 +403,92 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           users: res.data!.users?.length ? res.data!.users : prev.users,
           logs: res.data!.logs?.length ? res.data!.logs : prev.logs,
         }));
+
+        unsub = subscribeLiveStream(
+          (eventType, payload) => {
+            if (cancelled) return;
+            setBackendStatus('online');
+            if (eventType === 'alert_created') {
+              const al = payload as FloodAlert;
+              setState((prev) => ({
+                ...prev,
+                alerts: prev.alerts.some((x) => x.id === al.id) ? prev.alerts : [al, ...prev.alerts],
+              }));
+            } else if (eventType === 'alert_updated') {
+              const al = payload as FloodAlert;
+              setState((prev) => ({
+                ...prev,
+                alerts: prev.alerts.map((x) => (x.id === al.id ? al : x)),
+              }));
+            } else if (eventType === 'sos_created') {
+              const sos = payload as SOSRequest;
+              setState((prev) => ({
+                ...prev,
+                sosRequests: prev.sosRequests.some((x) => x.id === sos.id)
+                  ? prev.sosRequests
+                  : [sos, ...prev.sosRequests],
+              }));
+            } else if (eventType === 'sos_updated') {
+              const sos = payload as SOSRequest;
+              setState((prev) => ({
+                ...prev,
+                sosRequests: prev.sosRequests.map((x) => (x.id === sos.id ? sos : x)),
+              }));
+            } else if (eventType === 'community_created') {
+              const rpt = payload as CommunityReport;
+              setState((prev) => ({
+                ...prev,
+                communityReports: prev.communityReports.some((x) => x.id === rpt.id)
+                  ? prev.communityReports
+                  : [rpt, ...prev.communityReports],
+              }));
+            } else if (eventType === 'community_updated') {
+              const rpt = payload as CommunityReport;
+              setState((prev) => ({
+                ...prev,
+                communityReports: prev.communityReports.map((x) => (x.id === rpt.id ? rpt : x)),
+              }));
+            } else if (eventType === 'mesh_packet') {
+              const pkt = payload as MeshMessage;
+              setState((prev) => ({
+                ...prev,
+                meshMessages: prev.meshMessages.some((x) => x.id === pkt.id)
+                  ? prev.meshMessages
+                  : [pkt, ...prev.meshMessages],
+              }));
+            } else if (eventType === 'basin_updated') {
+              const b = payload as RiverBasin;
+              setState((prev) => ({
+                ...prev,
+                basins: prev.basins.map((x) => (x.id === b.id ? b : x)),
+              }));
+            } else if (eventType === 'team_updated') {
+              const tm = payload as RescueTeam;
+              setState((prev) => ({
+                ...prev,
+                rescueTeams: prev.rescueTeams.map((x) => (x.id === tm.id ? tm : x)),
+              }));
+            } else if (eventType === 'log_added') {
+              const lg = payload as ActivityLog;
+              setState((prev) => ({
+                ...prev,
+                logs: prev.logs.some((x) => x.id === lg.id) ? prev.logs : [lg, ...prev.logs.slice(0, 60)],
+              }));
+            }
+          },
+          (connected) => {
+            if (!cancelled) setSseConnected(connected);
+          }
+        );
       } else {
         setBackendStatus('offline');
+        setSseConnected(false);
       }
     });
 
-    const unsub = subscribeLiveStream(
-      (eventType, payload) => {
-        if (cancelled) return;
-        setBackendStatus('online');
-        if (eventType === 'alert_created') {
-          const al = payload as FloodAlert;
-          setState((prev) => ({
-            ...prev,
-            alerts: prev.alerts.some((x) => x.id === al.id) ? prev.alerts : [al, ...prev.alerts],
-          }));
-        } else if (eventType === 'alert_updated') {
-          const al = payload as FloodAlert;
-          setState((prev) => ({
-            ...prev,
-            alerts: prev.alerts.map((x) => (x.id === al.id ? al : x)),
-          }));
-        } else if (eventType === 'sos_created') {
-          const sos = payload as SOSRequest;
-          setState((prev) => ({
-            ...prev,
-            sosRequests: prev.sosRequests.some((x) => x.id === sos.id)
-              ? prev.sosRequests
-              : [sos, ...prev.sosRequests],
-          }));
-        } else if (eventType === 'sos_updated') {
-          const sos = payload as SOSRequest;
-          setState((prev) => ({
-            ...prev,
-            sosRequests: prev.sosRequests.map((x) => (x.id === sos.id ? sos : x)),
-          }));
-        } else if (eventType === 'community_created') {
-          const rpt = payload as CommunityReport;
-          setState((prev) => ({
-            ...prev,
-            communityReports: prev.communityReports.some((x) => x.id === rpt.id)
-              ? prev.communityReports
-              : [rpt, ...prev.communityReports],
-          }));
-        } else if (eventType === 'community_updated') {
-          const rpt = payload as CommunityReport;
-          setState((prev) => ({
-            ...prev,
-            communityReports: prev.communityReports.map((x) => (x.id === rpt.id ? rpt : x)),
-          }));
-        } else if (eventType === 'mesh_packet') {
-          const pkt = payload as MeshMessage;
-          setState((prev) => ({
-            ...prev,
-            meshMessages: prev.meshMessages.some((x) => x.id === pkt.id)
-              ? prev.meshMessages
-              : [pkt, ...prev.meshMessages],
-          }));
-        } else if (eventType === 'basin_updated') {
-          const b = payload as RiverBasin;
-          setState((prev) => ({
-            ...prev,
-            basins: prev.basins.map((x) => (x.id === b.id ? b : x)),
-          }));
-        } else if (eventType === 'team_updated') {
-          const tm = payload as RescueTeam;
-          setState((prev) => ({
-            ...prev,
-            rescueTeams: prev.rescueTeams.map((x) => (x.id === tm.id ? tm : x)),
-          }));
-        } else if (eventType === 'log_added') {
-          const lg = payload as ActivityLog;
-          setState((prev) => ({
-            ...prev,
-            logs: prev.logs.some((x) => x.id === lg.id) ? prev.logs : [lg, ...prev.logs.slice(0, 60)],
-          }));
-        }
-      },
-      (connected) => {
-        if (!cancelled) setSseConnected(connected);
-      }
-    );
-
     return () => {
       cancelled = true;
-      unsub();
+      unsub?.();
     };
   }, []);
 

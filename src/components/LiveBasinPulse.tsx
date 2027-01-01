@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   MapPin,
   BrainCircuit,
@@ -48,9 +48,28 @@ export const LiveBasinPulse: React.FC = () => {
   const [syncMeta, setSyncMeta] = useState<{ ts: string; latencyMs: number } | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
 
-  const handleSyncLive = async () => {
+  const handleSyncLive = useCallback(async (force = false) => {
     setSyncing(true);
     setSyncError(null);
+    const cacheKey = 'nn_batch_wx_v1';
+    if (!force) {
+      try {
+        const raw = localStorage.getItem(cacheKey);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { ts: number; rows: BatchBasinWeather[]; latencyMs: number; fetchedAtIso: string };
+          if (parsed && Date.now() - parsed.ts < 5 * 60 * 1000 && parsed.rows?.length) {
+            const next: Record<string, BatchBasinWeather> = {};
+            parsed.rows.forEach((row) => { next[row.basinId] = row; });
+            setLiveMap(next);
+            setSyncMeta({ ts: formatISTClock(parsed.fetchedAtIso), latencyMs: parsed.latencyMs });
+            setSyncing(false);
+            return;
+          }
+        }
+      } catch {
+        // ignore cache read errors
+      }
+    }
     try {
       const result = await fetchBatchBasinLiveWeather(basins);
       const next: Record<string, BatchBasinWeather> = {};
@@ -59,12 +78,22 @@ export const LiveBasinPulse: React.FC = () => {
       });
       setLiveMap(next);
       setSyncMeta({ ts: formatISTClock(result.fetchedAtIso), latencyMs: result.latencyMs });
+      try {
+        localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), ...result }));
+      } catch {
+        // ignore storage quota errors
+      }
     } catch {
-      setSyncError('Live Open-Meteo sync unavailable right now — showing cached snapshot.');
+      setSyncError('Live Open-Meteo sync unavailable right now — showing baseline snapshot.');
     } finally {
       setSyncing(false);
     }
-  };
+  }, [basins]);
+
+  useEffect(() => {
+    void handleSyncLive(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const counts = useMemo(
     () => ({
@@ -110,7 +139,7 @@ export const LiveBasinPulse: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => void handleSyncLive()}
+            onClick={() => void handleSyncLive(true)}
             disabled={syncing}
             className="px-3.5 py-1.5 rounded-full bg-[#16794F] hover:bg-[#1E9160] disabled:opacity-65 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
           >

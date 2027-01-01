@@ -116,11 +116,11 @@ export const InteroperabilityHub: React.FC = () => {
         timeZone: 'Asia/Kolkata',
       }) + ' IST';
     setSimLatency(res.latencyMs);
-    setSimStatus(res.status || 200);
+    setSimStatus(res.ok ? res.status : null);
     setSimTimestamp(stamp);
-    if (res.data) {
+    if (res.ok && res.data) {
       setLivePayload(res.data);
-      setSimMode(res.ok ? 'live' : 'schema');
+      setSimMode('live');
     } else {
       setLivePayload(selected.sampleResponse);
       setSimMode('schema');
@@ -246,7 +246,7 @@ export const InteroperabilityHub: React.FC = () => {
                     {simMode === 'live' ? 'Live SQLite API Response' : 'Express + SQLite Endpoint'}
                   </span>
                   <span className={`text-[10px] font-mono px-2 py-0.5 rounded bg-white/10 ${simMode === 'live' ? 'text-[#4ADE80]' : 'text-[#86EFAC]'}`}>
-                    {simLatency ? `${simStatus || 200} ${simMode === 'live' ? 'LIVE' : 'SCHEMA'} · ${simLatency} ms` : `${selected.latencyMs} ms est.`}
+                    {simMode === 'live' && simLatency ? `${simStatus} LIVE · ${simLatency} ms` : simLatency ? 'SPEC PREVIEW' : `${selected.latencyMs} ms est.`}
                   </span>
                 </div>
 

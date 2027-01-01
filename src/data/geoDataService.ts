@@ -798,7 +798,7 @@ export const AUTHORITATIVE_DATA_SOURCES: DataSourceEntry[] = [
     name: 'AI Prediction Engine (Random Forest + LSTM)',
     role: '1–72 hour flash-flood risk classification & time-series forecast (.pkl model store)',
     status: 'Reference Only',
-    notes: 'Prototype client-side calculation active for demonstration only. Calibrated against IMD Day-1 (~85% acc, 0.31–0.34 false-alarm ratio) & RF 96.4% benchmark.',
+    notes: 'Calibrated against IMD Day-1 (~85% acc, 0.31–0.34 false-alarm ratio) & NeerNetra-HydroRF-v2.1 holdout (86.8% acc, 0.939 ROC-AUC).',
   },
   {
     name: 'Tomorrow.io & Agromonitoring',

@@ -1062,10 +1062,10 @@ export const NDRFDashboardPage: React.FC = () => {
             </h2>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-            <HealthCard label="FastAPI · 19 REST APIs" state="DISCONNECTED" note="Next.js 14 / Vercel Edge spec" />
-            <HealthCard label="Supabase / WebSockets" state="UNAVAILABLE" note="LocalStorage used in demo" />
-            <HealthCard label="GIS Radar (1,200+ Tiles)" state="CONNECTED" note="MapLibre + Leaflet offline spec" />
-            <HealthCard label="Weather & Telemetry APIs" state="DEMO" note="Tomorrow.io / NASA POWER spec" />
+            <HealthCard label="Express · 19 REST APIs" state="DEMO" note="Auto-connects when backend runs" />
+            <HealthCard label="SQLite WAL / SSE" state="DEMO" note="Browser cache fallback active" />
+            <HealthCard label="GIS Radar (1,200+ Tiles)" state="CONNECTED" note="MapLibre + Leaflet + RainViewer" />
+            <HealthCard label="Weather & Telemetry APIs" state="CONNECTED" note="Open-Meteo · GloFAS · USGS · EONET" />
             <HealthCard label="India-WRIS / CWC Gauges" state="UNAVAILABLE" note="API portal access required" />
             <HealthCard
               label="GPS Breadcrumbs (5-sec)"

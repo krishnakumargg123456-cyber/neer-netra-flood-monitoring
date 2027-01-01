@@ -180,7 +180,7 @@ const ALL_MODULES: ModuleCardSpec[] = [
     num: '15',
     group: 'Civic & Platform',
     title: 'Architecture & Research',
-    desc: '19-API FastAPI spec, government systems matrix, IMD calibration basis, and project documentation.',
+    desc: '19 live REST APIs, government systems matrix, trained ML validation metrics, and architecture docs.',
     tag: '19 REST APIs',
     accent: '#183D32',
     icon: Info,

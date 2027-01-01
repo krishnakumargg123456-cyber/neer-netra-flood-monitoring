@@ -94,7 +94,6 @@ export const HomePage: React.FC = () => {
     backendStatus,
     sseConnected,
     dbInfo,
-    mlModelVersion,
   } = usePlatform();
   const t = UI_TEXT[language];
 
@@ -271,7 +270,7 @@ export const HomePage: React.FC = () => {
                 {liveClock}
               </span>
               <span className="hidden lg:inline text-[#8EA292]">
-                {dbInfo ? `SQLite ${dbInfo.sizeKb}KB` : 'Local Sync'} · {mlModelVersion} · Open-Meteo · GloFAS · NASA EONET
+                {dbInfo ? `SQLite ${dbInfo.sizeKb}KB` : '25-Tree RF + LogReg'} · Open-Meteo · GloFAS · USGS · NASA EONET
               </span>
             </div>
 
@@ -572,8 +571,8 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
 
-        {/* Main Operational Workspace Stack (Generous Vertical Breathing Room) */}
-        <div className="max-w-[1380px] w-full mx-auto px-4 sm:px-7 py-10 sm:py-12 space-y-14 sm:space-y-16">
+        {/* Main Operational Workspace Stack (Tight, Executive Vertical Rhythm) */}
+        <div className="max-w-[1380px] w-full mx-auto px-4 sm:px-7 py-8 sm:py-10 space-y-10 sm:space-y-12">
           {/* 3. Unified Hairline 4-Metric Telemetry Bar with Animated Counters */}
           <ScrollReveal>
             <section
@@ -663,7 +662,7 @@ export const HomePage: React.FC = () => {
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-4 items-stretch">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
                 {solutions.map((card) => (
                   <button
                     key={card.title}
@@ -810,8 +809,8 @@ export const HomePage: React.FC = () => {
                   <div className="flex items-center gap-2.5 pt-2 sm:pt-0 sm:px-3">
                     <Globe className="w-4 h-4 text-[#183D32] dark:text-[#A8D1B5] shrink-0" />
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold text-[#183D32] dark:text-[#EEF2EE] truncate">Satellite Intelligence</div>
-                      <div className="text-[11px] text-[#525B54] dark:text-[#8EA292] truncate">Esri · GloFAS · RainViewer</div>
+                      <div className="text-xs font-semibold text-[#183D32] dark:text-[#EEF2EE] truncate">Live Satellite Feeds</div>
+                      <div className="text-[11px] text-[#525B54] dark:text-[#8EA292] truncate">Open-Meteo · GloFAS · EONET</div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2.5 pt-3 sm:pt-0 sm:px-3">

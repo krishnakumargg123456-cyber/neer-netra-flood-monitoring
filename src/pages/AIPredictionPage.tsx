@@ -1422,9 +1422,9 @@ export const AIPredictionPage: React.FC = () => {
             value={`${rainfallMm24h}mm · ${riverRatio.toFixed(2)}× · ${soilMoisturePct}% · ${slopeDeg.toFixed(1)}° · ${sensorAnomalyScore} idx`}
           />
           <MetaLine label="Execution Timestamp" value={lastExecutedAt} />
-          <MetaLine label="Backend Inference API" value="FastAPI + .pkl model store (Target)" />
-          <MetaLine label="Data Ingestion Spec" value="Tomorrow.io · India-WRIS · Open-Elevation" />
-          <MetaLine label="Calibration & Benchmarks" value="IMD Day-1 ~85% (FAR 0.31–0.34) · RF 96.4%" />
+          <MetaLine label="Backend Inference API" value="Express + SQLite (/api/v1/predict/score)" />
+          <MetaLine label="Data Ingestion Spec" value="Open-Meteo · GloFAS · DEM · USGS · EONET" />
+          <MetaLine label="Calibration & Benchmarks" value="IMD Day-1 ~85% (FAR 0.31–0.34) · RF+LogReg 86.8% (AUC 0.939)" />
         </div>
 
         <p className="text-xs text-[#525B54] dark:text-[#98A89D] leading-relaxed">

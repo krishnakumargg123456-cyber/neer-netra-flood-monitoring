@@ -294,7 +294,7 @@ export const InteractivePipelineVisualizer: React.FC = () => {
               <div className="lg:col-span-5 flex flex-col justify-between gap-3 rounded-2xl bg-[#0F2A22]/90 border border-[#2C6150] p-5 nn-grid-bg">
                 <div className="flex items-center justify-between gap-2">
                   <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#38BDF8]">
-                    2. NeerNetra AI Core (FastAPI)
+                    2. NeerNetra AI Core (RF + LogReg)
                   </div>
                   <span className="text-[9.5px] font-mono px-2 py-0.5 rounded bg-white/10 text-[#86EFAC]">
                     RF + LSTM (.pkl)
@@ -312,7 +312,7 @@ export const InteractivePipelineVisualizer: React.FC = () => {
                       Flood risk classification
                     </div>
                     <div className="pt-1.5 text-[10px] font-mono text-[#86EFAC]">
-                      96.4% Acc (proto)
+                      86.8% Acc · 0.939 AUC
                     </div>
                   </div>
                   <div className="rounded-xl bg-[#102A33] border border-[#245A6B] p-3.5 space-y-1">
