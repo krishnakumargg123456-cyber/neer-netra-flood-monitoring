@@ -82,7 +82,7 @@ export const InteractivePipelineVisualizer: React.FC = () => {
   };
 
   const riskResult = useMemo(() => {
-    const base = 4.8; // Mathura baseline from Citizen APK (PDF Page 3)
+    const base = 4.8; // Mathura baseline reference score
     const activeList = MULTI_SOURCE_DATA_STREAMS.filter((s) => activeSpikes[s.id]);
     const delta = activeList.reduce((acc, s) => acc + s.spikeRiskDelta, 0);
     const score = Math.min(97.8, Number((base + delta * 0.92).toFixed(1)));
@@ -278,7 +278,7 @@ export const InteractivePipelineVisualizer: React.FC = () => {
                 })}
               </div>
 
-              {/* Column 2: Animated Connector + AI Core (FastAPI) */}
+              {/* Column 2: Animated Connector + AI Core */}
               <div className="lg:col-span-5 flex flex-col justify-between gap-3 rounded-2xl bg-[#0F2A22]/90 border border-[#2C6150] p-5 nn-grid-bg">
                 <div className="flex items-center justify-between gap-2">
                   <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#38BDF8]">
@@ -363,20 +363,20 @@ export const InteractivePipelineVisualizer: React.FC = () => {
 
                 {/* Infra Footer Strip */}
                 <div className="grid grid-cols-3 gap-2 text-[10px]">
-                  <div className="rounded-lg bg-black/30 border border-white/10 p-2 text-center">
-                    <BrainCircuit className="w-3.5 h-3.5 mx-auto text-[#38BDF8] mb-0.5" />
-                    <div className="font-semibold text-white">Model Store</div>
-                    <div className="text-[#A8D1B5]">.pkl</div>
+                  <div className="rounded-md bg-black/30 border border-white/10 p-2 text-center">
+                    <BrainCircuit className="w-3.5 h-3.5 mx-auto text-[#7DD3FC] mb-0.5" />
+                    <div className="font-semibold text-white">RF + LogReg</div>
+                    <div className="text-[#9BB2A4]">25 trees</div>
                   </div>
-                  <div className="rounded-lg bg-black/30 border border-white/10 p-2 text-center">
+                  <div className="rounded-md bg-black/30 border border-white/10 p-2 text-center">
                     <Database className="w-3.5 h-3.5 mx-auto text-[#86EFAC] mb-0.5" />
-                    <div className="font-semibold text-white">Supabase</div>
-                    <div className="text-[#A8D1B5]">GPS · SOS</div>
+                    <div className="font-semibold text-white">SQLite WAL</div>
+                    <div className="text-[#9BB2A4]">GPS · SOS</div>
                   </div>
-                  <div className="rounded-lg bg-black/30 border border-white/10 p-2 text-center">
-                    <Server className="w-3.5 h-3.5 mx-auto text-[#FCD34D] mb-0.5" />
+                  <div className="rounded-md bg-black/30 border border-white/10 p-2 text-center">
+                    <Server className="w-3.5 h-3.5 mx-auto text-[#C8D9CE] mb-0.5" />
                     <div className="font-semibold text-white">19 APIs</div>
-                    <div className="text-[#A8D1B5]">NDMA/CWC</div>
+                    <div className="text-[#9BB2A4]">NDMA / CWC</div>
                   </div>
                 </div>
               </div>
@@ -491,7 +491,7 @@ export const InteractivePipelineVisualizer: React.FC = () => {
                 type="button"
                 onClick={launchMeshRelay}
                 disabled={relayRunning}
-                className="px-4 py-2 rounded-full bg-[#FCD34D] hover:bg-[#FBBF24] disabled:opacity-65 text-[#183D32] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-all"
+                className="px-4 py-2 rounded-md bg-white hover:bg-[#E7EEE8] disabled:opacity-65 text-[#10211B] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <Send className="w-3.5 h-3.5" />
                 {relayRunning ? 'Relaying Encrypted SOS…' : 'Send Encrypted SOS Over Blackout'}
@@ -518,7 +518,7 @@ export const InteractivePipelineVisualizer: React.FC = () => {
                             }`}
                           />
                           {current && (
-                            <span className="nn-packet-dot absolute -top-[3px] w-2 h-2 rounded-full bg-[#FCD34D] shadow-[0_0_8px_#FCD34D]" />
+                            <span className="nn-packet-dot absolute -top-[3px] w-2 h-2 rounded-full bg-white" />
                           )}
                         </div>
                       )}
@@ -526,10 +526,10 @@ export const InteractivePipelineVisualizer: React.FC = () => {
                       <div
                         className={`relative z-10 w-14 h-14 rounded-full border-2 flex items-center justify-center font-mono text-xs font-bold transition-all duration-300 ${
                           current
-                            ? 'scale-110 text-white shadow-[0_0_24px_rgba(252,211,77,0.45)] nn-pulse-beacon'
+                            ? 'scale-105 text-white'
                             : reached
                             ? 'text-white'
-                            : 'text-[#DCE5DD] bg-[#0F261F]'
+                            : 'text-[#DCE5DD] bg-[#0F231C]'
                         }`}
                         style={{
                           borderColor: reached ? '#4ADE80' : node.accentHex,
@@ -637,16 +637,16 @@ export const InteractivePipelineVisualizer: React.FC = () => {
                 return (
                   <div
                     key={layer.num}
-                    className={`rounded-xl p-4 border transition-all ${
+                    className={`rounded-lg p-4 border transition-colors ${
                       highlighted
-                        ? 'bg-[#13362B] border-[#FCD34D] ring-1 ring-[#FCD34D]/40 shadow-lg'
-                        : 'bg-black/28 border-white/12'
+                        ? 'bg-[#17362C] border-white/55'
+                        : 'bg-black/24 border-white/10'
                     }`}
                   >
                     <div className="flex items-start gap-2.5 mb-2.5">
                       <span
-                        className={`px-2 py-1 rounded-lg font-mono text-xs font-bold shrink-0 ${
-                          highlighted ? 'bg-[#FCD34D] text-[#183D32]' : 'bg-white/12 text-white'
+                        className={`px-2 py-1 rounded-md font-mono text-xs font-bold shrink-0 ${
+                          highlighted ? 'bg-white text-[#10211B]' : 'bg-white/12 text-white'
                         }`}
                       >
                         {layer.num}

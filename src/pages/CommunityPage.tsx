@@ -479,8 +479,8 @@ export const CommunityPage: React.FC = () => {
         </div>
 
         <span className="text-[11px] text-[#525B54] dark:text-[#A8B9A0] pb-2">
-          Active Role: <strong className="text-[#183D32] dark:text-[#EEF2EE]">{role}</strong>
-          {' · '}Backend: FastAPI / PostGIS Pending
+          Active Role: <strong className="text-[#13342A] dark:text-[#ECF1ED]">{role}</strong>
+          {' · '}API Sync: Express + SQLite (auto-fallback)
         </span>
       </div>
 

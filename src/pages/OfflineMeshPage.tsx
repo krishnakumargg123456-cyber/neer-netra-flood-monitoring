@@ -1065,7 +1065,7 @@ export const OfflineMeshPage: React.FC = () => {
             </button>
           </div>
           <p className="text-[10px] text-[#525B54] dark:text-[#98A89D]">
-            Browser simulation only — no real backend server synchronization occurs without FastAPI integration.
+            Syncs queued packets to SQLite via /api/v1/mesh/relay-sync when backend is reachable; falls back to browser BroadcastChannel relay offline.
           </p>
         </section>
       </div>
@@ -1190,7 +1190,7 @@ export const OfflineMeshPage: React.FC = () => {
               { step: '03', label: 'Nearby Participating Device', detail: 'Caches valid packet within hop budget.' },
               { step: '04', label: 'Multi-Hop Message Relay', detail: 'Forwards toward relays up to max 7 hops.' },
               { step: '05', label: 'Authorized Emergency Gateway', detail: 'Responder device receives packet with uplink.' },
-              { step: '06', label: 'Server Synchronization', detail: 'FastAPI/PostGIS backend syncs queued records.' },
+              { step: '06', label: 'Server Synchronization', detail: 'Express + SQLite WAL persists deduplicated packets.' },
             ].map((s) => (
               <div
                 key={s.step}

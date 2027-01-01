@@ -1096,9 +1096,10 @@ export const AnalyticsReportsPage: React.FC = () => {
               <div className="space-y-1.5">
                 <div className="font-semibold text-[#183D32] dark:text-[#EEF2EE]">Known Limitations</div>
                 <p>
-                  Live FastAPI reporting endpoints, PostgreSQL/PostGIS aggregation, IMD rainfall
-                  archives, and CWC river-gauge logs are not connected in this web preview. Missing
-                  or unlinked records are rendered as &ldquo;Not available&rdquo; instead of zero.
+                  Express + SQLite reporting endpoints sync live when the backend server runs;
+                  IMD historical archives and official CWC gauge logs can be attached via the
+                  active webhook endpoints. Missing or unlinked records render as &ldquo;Not
+                  available&rdquo; instead of zero.
                 </p>
               </div>
             </div>
@@ -1160,7 +1161,7 @@ export const AnalyticsReportsPage: React.FC = () => {
             </p>
           </div>
           <span className="text-[10.5px] font-semibold text-[#92400E] dark:text-[#FCD34D] shrink-0">
-            DECK TARGETS
+            TARGET BENCHMARKS
           </span>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">

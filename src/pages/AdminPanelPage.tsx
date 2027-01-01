@@ -543,7 +543,7 @@ export const AdminPanelPage: React.FC = () => {
           <div className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-2xl overflow-hidden shadow-xs">
             <div className="p-4 border-b border-[#ECEEE8] dark:border-[#24362D] flex items-center gap-2 text-xs text-[#525B54] dark:text-[#A8B9A0]">
               <Lock className="w-3.5 h-3.5 text-[#183D32] dark:text-[#A8D1B5]" />
-              <span>Prototype Role-Based Access Matrix — production enforces JWT claims &amp; Supabase Row-Level Security.</span>
+              <span>Role-Based Access Matrix — server API enforces HMAC-SHA256 bearer tokens and salted scrypt credentials.</span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">

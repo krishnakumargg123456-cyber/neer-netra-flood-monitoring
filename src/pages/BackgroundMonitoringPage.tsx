@@ -1272,17 +1272,17 @@ export const BackgroundMonitoringPage: React.FC = () => {
       <section className="space-y-4 pt-4 border-t border-[#E7E8E1] dark:border-[#24362D]">
         <div className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl p-5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
           <div className="p-3 rounded-lg bg-[#FAFAF7] dark:bg-[#101915] border border-[#E7E8E1] dark:border-[#24362D]">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-[#525B54] dark:text-[#A8B9A0]">Battery Budget Target (PDF Spec)</div>
+            <div className="text-[10px] font-medium uppercase tracking-wider text-[#525B54] dark:text-[#98ADA0]">Battery Budget Target</div>
             <div className="text-base font-bold text-[#183D32] dark:text-[#EEF2EE] mt-0.5 tabular-nums">&lt; 5% Impact</div>
             <p className="text-[11px] text-[#525B54] dark:text-[#96A69A] mt-0.5">Passive BLE scanning &amp; Android Doze bypass logic.</p>
           </div>
           <div className="p-3 rounded-lg bg-[#FAFAF7] dark:bg-[#101915] border border-[#E7E8E1] dark:border-[#24362D]">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-[#525B54] dark:text-[#A8B9A0]">Siren Penetration (PDF Spec)</div>
+            <div className="text-[10px] font-medium uppercase tracking-wider text-[#525B54] dark:text-[#98ADA0]">Siren Penetration</div>
             <div className="text-base font-bold text-[#183D32] dark:text-[#EEF2EE] mt-0.5">DND Bypass</div>
             <p className="text-[11px] text-[#525B54] dark:text-[#96A69A] mt-0.5">Full-screen lock alerts &amp; looping sirens during flash floods.</p>
           </div>
           <div className="p-3 rounded-lg bg-[#FAFAF7] dark:bg-[#101915] border border-[#E7E8E1] dark:border-[#24362D]">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-[#525B54] dark:text-[#A8B9A0]">Auto-SOS Fail-Safe (PDF Spec)</div>
+            <div className="text-[10px] font-medium uppercase tracking-wider text-[#525B54] dark:text-[#98ADA0]">Auto-SOS Fail-Safe</div>
             <div className="text-base font-bold text-[#183D32] dark:text-[#EEF2EE] mt-0.5 tabular-nums">15% Battery Save</div>
             <p className="text-[11px] text-[#525B54] dark:text-[#96A69A] mt-0.5">Dispatches last GPS before device power-off (native APK).</p>
           </div>

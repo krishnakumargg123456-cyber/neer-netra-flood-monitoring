@@ -437,7 +437,7 @@ export const RescueCoordinationPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <DemoTag label="DEMO DATA · PROTOTYPE" />
             <span className="px-2.5 py-1 rounded border border-[#E7E8E1] dark:border-[#24362D] bg-[#FAFAF7] dark:bg-[#101915] text-[10.5px] font-medium text-[#525B54] dark:text-[#A8B9A0]">
-              Backend: FastAPI / PostGIS Pending
+              API Sync: Express + SQLite / SSE
             </span>
           </div>
         </div>

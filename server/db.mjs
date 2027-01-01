@@ -441,6 +441,37 @@ function seedIfEmpty(db) {
 
 /* ---------- Row Mappers ---------- */
 
+export function safeJsonParse(raw, fallback = []) {
+  if (raw === null || raw === undefined || raw === '') return fallback;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+
+export function closeDb() {
+  if (dbInstance) {
+    try {
+      dbInstance.close();
+    } catch {
+      // ignore close errors
+    }
+    dbInstance = null;
+  }
+}
+
+export function mapRoad(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    basinId: row.basin_id,
+    status: row.status,
+    coordinates: safeJsonParse(row.coordinates_json, []),
+    note: row.note,
+  };
+}
+
 export function mapBasin(row) {
   return {
     id: row.id,
@@ -463,7 +494,7 @@ export function mapBasin(row) {
     slopeDeg: row.slope_deg,
     populationExposed: row.population_exposed,
     lastUpdated: row.last_updated,
-    riverPath: JSON.parse(row.river_path_json || '[]'),
+    riverPath: safeJsonParse(row.river_path_json, []),
     polygonRadiusKm: row.polygon_radius_km,
     historicalPeakM: row.historical_peak_m,
     historicalPeakYear: row.historical_peak_year,
@@ -525,9 +556,9 @@ export function mapSOS(row) {
     channel: row.channel,
     hopsUsed: row.hops_used || 0,
     submittedAt: row.submitted_at,
-    gpsBreadcrumbs: JSON.parse(row.gps_breadcrumbs_json || '[]'),
+    gpsBreadcrumbs: safeJsonParse(row.gps_breadcrumbs_json, []),
     dispatchStage: row.dispatch_stage || undefined,
-    dispatchTimeline: JSON.parse(row.dispatch_timeline_json || '[]'),
+    dispatchTimeline: safeJsonParse(row.dispatch_timeline_json, []),
     dispatchedAt: row.dispatched_at || undefined,
     resolvedAt: row.resolved_at || undefined,
   };
@@ -539,7 +570,7 @@ export function mapMesh(row) {
     senderId: row.sender_id,
     content: row.content,
     category: row.category,
-    hops: JSON.parse(row.hops_json || '[]'),
+    hops: safeJsonParse(row.hops_json, []),
     hopCount: row.hop_count,
     deliveryStatus: row.delivery_status,
     timestamp: row.timestamp,
@@ -559,7 +590,7 @@ export function mapShelter(row) {
     capacity: row.capacity,
     occupied: row.occupied,
     elevationM: row.elevation_m,
-    amenities: JSON.parse(row.amenities_json || '[]'),
+    amenities: safeJsonParse(row.amenities_json, []),
     contact: row.contact,
     verification: row.verification,
   };

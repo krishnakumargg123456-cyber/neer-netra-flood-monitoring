@@ -110,8 +110,8 @@ export const InteractivePyramidGrid: React.FC = () => {
             </span>
           </div>
           {feat.tier === 'apex' && (
-            <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#FCD34D] text-[#183D32] shrink-0">
-              Apex
+            <span className="text-[9px] font-mono font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-white text-[#10211B] shrink-0">
+              Core
             </span>
           )}
         </div>
@@ -206,7 +206,7 @@ export const InteractivePyramidGrid: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveModule(selected.targetModule)}
-            className="shrink-0 px-4 py-2.5 rounded-full bg-[#FCD34D] hover:bg-[#FBBF24] text-[#183D32] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-all hover:-translate-y-[1px] active:scale-[0.98] cursor-pointer whitespace-nowrap"
+            className="shrink-0 px-4 py-2 rounded-md bg-white hover:bg-[#E7EEE8] text-[#10211B] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
           >
             <span>Launch Live Module</span>
             <ArrowRight className="w-3.5 h-3.5" />

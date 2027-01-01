@@ -57,7 +57,7 @@ export const CitizenAppShowcase: React.FC = () => {
 
   return (
     <div className="flex flex-col items-center gap-4">
-      {/* 4-Screen Switcher Tabs (matching PDF Pages 3 & 9) */}
+      {/* 4-Screen Switcher Tabs */}
       <div
         role="tablist"
         aria-label="Citizen Android APK Preview Screens"
@@ -104,7 +104,7 @@ export const CitizenAppShowcase: React.FC = () => {
             </span>
           </div>
 
-          {/* Screen 1: Safe Zone Home (PDF Page 3) */}
+          {/* Screen 1: Safe Zone Home */}
           {screen === 'home' && (
             <div className="flex-1 px-3.5 pb-4 pt-1 flex flex-col justify-between gap-2.5">
               <div className="space-y-2.5">
@@ -246,7 +246,7 @@ export const CitizenAppShowcase: React.FC = () => {
             </div>
           )}
 
-          {/* Screen 2: Critical Red Zone Alert (PDF Page 9) */}
+          {/* Screen 2: Critical Red Zone Alert */}
           {screen === 'red-zone' && (
             <div className="flex-1 bg-gradient-to-b from-[#8A1818] to-[#5C0D0D] text-white px-4 py-5 flex flex-col justify-between">
               <div className="space-y-3 text-center">
@@ -307,7 +307,7 @@ export const CitizenAppShowcase: React.FC = () => {
             </div>
           )}
 
-          {/* Screen 3: SOS Triage Modal (PDF Page 9) */}
+          {/* Screen 3: SOS Triage Modal */}
           {screen === 'triage' && (
             <div className="flex-1 px-3.5 py-3 flex flex-col justify-between gap-2.5">
               <div className="space-y-2.5">
@@ -375,7 +375,7 @@ export const CitizenAppShowcase: React.FC = () => {
             </div>
           )}
 
-          {/* Screen 4: Offline GIS Map (PDF Page 9 right phone screen!) */}
+          {/* Screen 4: Offline GIS Map */}
           {screen === 'offline-map' && (
             <div className="flex-1 flex flex-col justify-between bg-[#0F261F] text-white">
               <div className="px-3.5 pt-2 pb-2 border-b border-white/10 flex items-center justify-between">

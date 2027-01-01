@@ -363,6 +363,8 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [pitchModeOpen, setPitchModeOpen] = useState(false);
   const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking');
+  const backendStatusRef = useRef<'checking' | 'online' | 'offline'>('checking');
+  backendStatusRef.current = backendStatus;
   const [sseConnected, setSseConnected] = useState(false);
   const [dbInfo, setDbInfo] = useState<DbStatsInfo | null>(null);
   const [geminiConfigured, setGeminiConfigured] = useState(false);
@@ -719,10 +721,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           ...prev.logs.slice(0, 30),
         ],
       }));
-      void apiRequest('/api/v1/sos/beacon', {
-        method: 'POST',
-        body: JSON.stringify({ ...req, id }),
-      });
+      if (backendStatusRef.current === 'online') {
+        void apiRequest('/api/v1/sos/beacon', {
+          method: 'POST',
+          body: JSON.stringify({ ...req, id }),
+        });
+      }
       return created;
     },
     []
@@ -795,6 +799,18 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ],
       };
     });
+    if (backendStatusRef.current === 'online') {
+      void apiRequest(`/api/v1/sos/${encodeURIComponent(id)}/dispatch`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          stage: stageFromStatus,
+          status,
+          teamId,
+          note: teamId ? `Assigned team ${teamId}` : `Status changed to ${status}`,
+          actor: currentUserRef.current?.name || 'Command Desk',
+        }),
+      });
+    }
   }, []);
 
   const updateSOSPriority = useCallback((id: string, priority: SOSRequest['priority']) => {
@@ -831,6 +847,16 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ],
       };
     });
+    if (backendStatusRef.current === 'online') {
+      void apiRequest(`/api/v1/sos/${encodeURIComponent(id)}/dispatch`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          priority,
+          note: `Priority updated to ${priority}`,
+          actor: currentUserRef.current?.name || 'Command Desk',
+        }),
+      });
+    }
   }, []);
 
   const advanceSOSDispatch = useCallback(
@@ -915,6 +941,17 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           ],
         };
       });
+      if (backendStatusRef.current === 'online') {
+        void apiRequest(`/api/v1/sos/${encodeURIComponent(id)}/dispatch`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            stage,
+            teamId,
+            note,
+            actor: currentUserRef.current?.name || 'Command Desk',
+          }),
+        });
+      }
     },
     []
   );
@@ -954,6 +991,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ],
       };
     });
+    if (backendStatusRef.current === 'online') {
+      void apiRequest(`/api/v1/teams/${encodeURIComponent(teamId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ operationalStatus: opStatus }),
+      });
+    }
   }, []);
 
   const appendGPSBreadcrumb = useCallback((sosId: string) => {
@@ -972,6 +1015,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         };
       }),
     }));
+    if (backendStatusRef.current === 'online') {
+      void apiRequest(`/api/v1/sos/${encodeURIComponent(sosId)}/gps-breadcrumb`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+    }
   }, []);
 
   const addAlert = useCallback((alert: Omit<FloodAlert, 'id' | 'issuedAt'>) => {
@@ -994,10 +1043,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ...prev.logs.slice(0, 30),
       ],
     }));
-    void apiRequest('/api/v1/alerts', {
-      method: 'POST',
-      body: JSON.stringify({ ...alert, actor: currentUserRef.current?.name || 'Team CipherNova' }),
-    });
+    if (backendStatusRef.current === 'online') {
+      void apiRequest('/api/v1/alerts', {
+        method: 'POST',
+        body: JSON.stringify({ ...alert, actor: currentUserRef.current?.name || 'Team CipherNova' }),
+      });
+    }
   }, []);
 
   const updateAlertStatus = useCallback((id: string, status: FloodAlert['status']) => {
@@ -1016,10 +1067,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ...prev.logs.slice(0, 30),
       ],
     }));
-    void apiRequest(`/api/v1/alerts/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
-    });
+    if (backendStatusRef.current === 'online') {
+      void apiRequest(`/api/v1/alerts/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+    }
   }, []);
 
   const addMeshMessage = useCallback((msg: Omit<MeshMessage, 'id' | 'timestamp'>) => {
@@ -1028,10 +1081,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       ...prev,
       meshMessages: [{ ...msg, id, timestamp: nowTimeIST() }, ...prev.meshMessages],
     }));
-    void apiRequest('/api/v1/mesh/relay-sync', {
-      method: 'POST',
-      body: JSON.stringify({ packets: [{ ...msg, id, timestamp: nowTimeIST() }] }),
-    });
+    if (backendStatusRef.current === 'online') {
+      void apiRequest('/api/v1/mesh/relay-sync', {
+        method: 'POST',
+        body: JSON.stringify({ packets: [{ ...msg, id, timestamp: nowTimeIST() }] }),
+      });
+    }
   }, []);
 
   const syncMeshMessages = useCallback((): number => {
@@ -1101,10 +1156,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           ...prev.logs.slice(0, 30),
         ],
       }));
-      void apiRequest('/api/v1/community', {
-        method: 'POST',
-        body: JSON.stringify({ ...report }),
-      });
+      if (backendStatusRef.current === 'online') {
+        void apiRequest('/api/v1/community', {
+          method: 'POST',
+          body: JSON.stringify({ ...report }),
+        });
+      }
       return created;
     },
     []
@@ -1164,6 +1221,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           ],
         };
       });
+      if (backendStatusRef.current === 'online') {
+        void apiRequest(`/api/v1/community/${encodeURIComponent(id)}/verify`, {
+          method: 'PATCH',
+          body: JSON.stringify({ verification: status }),
+        });
+      }
     },
     []
   );
@@ -1180,6 +1243,9 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ),
       };
     });
+    if (backendStatusRef.current === 'online') {
+      void apiRequest(`/api/v1/community/${encodeURIComponent(id)}/upvote`, { method: 'POST' });
+    }
   }, []);
 
   const flagCommunityReport = useCallback((id: string, reason: string) => {
@@ -1209,6 +1275,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ],
       };
     });
+    if (backendStatusRef.current === 'online') {
+      void apiRequest(`/api/v1/community/${encodeURIComponent(id)}/flag`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      });
+    }
   }, []);
 
   const toggleFollowLocation = useCallback((locationName: string) => {
@@ -1269,15 +1341,30 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       ...prev,
       users: prev.users.map((u) => (u.id === userId ? { ...u, role } : u)),
     }));
+    if (backendStatusRef.current === 'online') {
+      void apiRequest(`/api/v1/users/${encodeURIComponent(userId)}/role`, {
+        method: 'PATCH',
+        body: JSON.stringify({ role }),
+      });
+    }
   }, []);
 
   const toggleUserStatus = useCallback((userId: string) => {
+    let nextStatus: PlatformUser['status'] = 'Active';
     setState((prev) => ({
       ...prev,
-      users: prev.users.map((u) =>
-        u.id === userId ? { ...u, status: u.status === 'Active' ? 'Suspended' : 'Active' } : u
-      ),
+      users: prev.users.map((u) => {
+        if (u.id !== userId) return u;
+        nextStatus = u.status === 'Active' ? 'Suspended' : 'Active';
+        return { ...u, status: nextStatus };
+      }),
     }));
+    if (backendStatusRef.current === 'online') {
+      void apiRequest(`/api/v1/users/${encodeURIComponent(userId)}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: nextStatus }),
+      });
+    }
   }, []);
 
   const updateBasinRisk = useCallback((basinId: string, riskLevel: RiverBasin['riskLevel']) => {
@@ -1285,6 +1372,12 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       ...prev,
       basins: prev.basins.map((b) => (b.id === basinId ? { ...b, riskLevel } : b)),
     }));
+    if (backendStatusRef.current === 'online') {
+      void apiRequest(`/api/v1/basins/${encodeURIComponent(basinId)}/risk`, {
+        method: 'PATCH',
+        body: JSON.stringify({ riskLevel }),
+      });
+    }
   }, []);
 
   const resetDemoData = useCallback(() => {

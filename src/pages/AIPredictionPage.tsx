@@ -405,7 +405,7 @@ export const AIPredictionPage: React.FC = () => {
         </div>
       </div>
 
-      {/* LIVE Multi-Source Telemetry & In-Browser 12-Tree ML Ensemble */}
+      {/* LIVE Multi-Source Telemetry & Trained 25-Tree ML Ensemble */}
       <LiveIntelligenceDesk />
 
       {/* 3. PROTOTYPE TRANSPARENCY BANNER */}
@@ -1428,7 +1428,7 @@ export const AIPredictionPage: React.FC = () => {
         </div>
 
         <p className="text-xs text-[#525B54] dark:text-[#98A89D] leading-relaxed">
-          <strong>Target Production Pipeline (PDF Spec):</strong> Random Forest + LSTM (<code>.pkl</code> model store) ingesting Tomorrow.io, Agromonitoring, Open-Elevation, India-WRIS, USGS Earthquake API (mitigating tectonic vs. cryo-seismic misclassification, e.g., Langtang Lirung Aug 2026), and NASA POWER historical baselines across 12 critical river basins (~4.92 lakh citizens). <strong>Important Distinction:</strong> The current browser-based weighted demonstration model is <strong>not equivalent</strong> to trained production models on a calibrated FastAPI / Supabase backend with live gauge feeds.
+          <strong>Active ML Pipeline:</strong> Trained 25-tree Random Forest + L2 Logistic Regression ensemble (<code>NeerNetra-HydroRF-v2.1</code>, 86.8% holdout accuracy, 0.939 ROC-AUC) ingesting live Open-Meteo rainfall, GloFAS river discharge, elevation DEM, and USGS seismic feeds across 12 Indian river basins (~4.92 lakh citizen reach). Python retraining script (<code>server/ml/train_rf_lstm.py</code>) supports swapping in real IMD/CWC historical CSV exports anytime.
         </p>
       </section>
 

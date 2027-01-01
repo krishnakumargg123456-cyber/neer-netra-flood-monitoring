@@ -115,25 +115,25 @@ export const ModuleHeader: React.FC<{
   statusText?: string;
   action?: React.ReactNode;
 }> = ({ index, title, subtitle, statusText, action }) => (
-  <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b border-[#E7E8E1] dark:border-[#24362D]">
+  <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-[#E2E2DC] dark:border-[#23332B]">
     <div className="max-w-3xl">
-      <div className="text-xs font-medium text-[#525B54] dark:text-[#A8B9A0] mb-1.5 tabular-nums">
-        {index === 'About' ? 'About' : `Module ${index}`}
+      <div className="text-[11px] font-medium uppercase tracking-[0.1em] text-[#525B54] dark:text-[#98ADA0] mb-1.5 tabular-nums">
+        {index === 'About' ? 'Documentation' : `Workspace ${index}`}
         {statusText ? (
           <>
-            <span className="mx-2 text-[#B8B4A7] dark:text-[#3D5247]" aria-hidden="true">·</span>
-            <span>{statusText}</span>
+            <span className="mx-2 text-[#B8B8B0] dark:text-[#33463C]" aria-hidden="true">·</span>
+            <span className="font-mono normal-case tracking-normal">{statusText}</span>
           </>
         ) : null}
       </div>
-      <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#183D32] dark:text-[#EEF2EE] tracking-tight">
+      <h1 className="font-display text-3xl sm:text-[38px] font-semibold text-[#1C201D] dark:text-white tracking-[-0.02em] leading-[1.08]">
         {title}
       </h1>
-      <p className="mt-2 text-sm sm:text-base text-[#525B54] dark:text-[#C5D1C7] leading-relaxed">
+      <p className="mt-2 text-sm sm:text-[15px] text-[#525B54] dark:text-[#A4B5AA] leading-relaxed">
         {subtitle}
       </p>
     </div>
-    {action && <div className="shrink-0 flex items-center gap-3">{action}</div>}
+    {action && <div className="shrink-0 flex items-center gap-2.5">{action}</div>}
   </div>
 );
 
@@ -151,33 +151,31 @@ export const RoleGate: React.FC<RoleGateProps> = ({ allowedRoles, featureName, c
   }
 
   return (
-    <div className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl p-8 sm:p-10 max-w-2xl mx-auto my-8 text-center shadow-xs">
-      <div className="w-12 h-12 rounded-full bg-[#F0EDE5] dark:bg-[#1F3128] flex items-center justify-center mx-auto mb-4 text-[#183D32] dark:text-[#A8B9A0]">
+    <div className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#23332B] rounded-xl p-8 sm:p-10 max-w-2xl mx-auto my-8 text-center">
+      <div className="w-11 h-11 rounded-md bg-[#F6F6F2] dark:bg-[#1D2B24] border border-[#E2E2DC] dark:border-[#2A3C33] flex items-center justify-center mx-auto mb-4 text-[#13342A] dark:text-[#8FBFA0]">
         <Lock className="w-5 h-5" />
       </div>
-      <h2 className="font-display text-2xl font-semibold text-[#183D32] dark:text-[#EEF2EE]">
-        Authorized Access Required
+      <h2 className="font-display text-2xl font-semibold text-[#1C201D] dark:text-white">
+        Authorized Role Required
       </h2>
-      <p className="mt-2 text-sm text-[#525B54] dark:text-[#C5D1C7] leading-relaxed max-w-lg mx-auto">
-        {featureName} is restricted to {allowedRoles.join(', ')} accounts. Your current prototype
-        session role is <strong className="text-[#242824] dark:text-[#EEF2EE]">{role}</strong>. Switch to an authorized
-        role below to inspect this workspace.
+      <p className="mt-2 text-sm text-[#525B54] dark:text-[#A4B5AA] leading-relaxed max-w-lg mx-auto">
+        {featureName} is restricted to {allowedRoles.join(', ')} accounts. Your active session role is <strong className="text-[#1C201D] dark:text-white">{role}</strong>. Switch to an authorized role below to inspect this workspace.
       </p>
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
         {allowedRoles.map((r) => (
           <button
             key={r}
             type="button"
             onClick={() => setRole(r)}
-            className="px-4 py-2 text-sm font-medium bg-[#183D32] text-[#FAFAF7] rounded-lg hover:bg-[#244B3B] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="h-9 px-4 text-xs font-medium bg-[#13342A] text-white rounded-md hover:bg-[#0D241D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             Switch to {r}
           </button>
         ))}
       </div>
-      <p className="mt-5 text-xs text-[#525B54] dark:text-[#A8B9A0] flex items-center justify-center gap-1.5">
+      <p className="mt-5 text-[11px] text-[#6B756D] dark:text-[#84988B] flex items-center justify-center gap-1.5">
         <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
-        Prototype Role Simulation – Production requires secure backend authentication.
+        Role-based access enforced server-side with HMAC bearer tokens when connected to the API.
       </p>
     </div>
   );

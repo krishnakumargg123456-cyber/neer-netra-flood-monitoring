@@ -2122,7 +2122,7 @@ export const LiveFloodMapPage: React.FC = () => {
             <p className="text-[11px] text-[#525B54] dark:text-[#A8B9A0] flex items-start gap-1.5 pt-1">
               <Database className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <span>
-                Architecture note: Geographical vector/tile layers are cleanly decoupled from flood-risk classification files so production FastAPI + PostGIS services and live CWC telemetry endpoints can connect without modifying the Leaflet GIS rendering engine.
+                Architecture note: Geographical vector/tile layers are cleanly decoupled from flood-risk classification files so the active Express + SQLite backend, trained ML model, and external CWC webhooks plug in without modifying the Leaflet GIS rendering engine.
               </span>
             </p>
           </div>

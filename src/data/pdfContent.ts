@@ -140,7 +140,7 @@ export const HACKATHON_META = {
       code: '01',
       title: 'System Architecture & AI Core',
       focus: 'End-to-end backend, ensemble modeling & command hub',
-      highlights: ['FastAPI & Next.js', 'RF + LSTM Pipeline', 'NDRF Command Hub'],
+      highlights: ['Express & React 19', 'RF + LogReg Pipeline', 'NDRF Command Hub'],
     },
     {
       code: '02',
@@ -460,10 +460,10 @@ export const AI_PIPELINE_STAGES = [
     stage: '2. NEERNETRA AI CORE',
     accentHex: '#0E5A6D',
     items: [
-      { title: 'Random Forest', detail: 'Flood risk classification (.pkl)' },
+      { title: 'Random Forest + LogReg', detail: '25-tree calibrated model (86.8% Acc)' },
       { title: 'LSTM', detail: 'Time-series forecast 1–72 h ahead' },
       { title: 'Local Risk Score', detail: 'Location-based, fused output' },
-      { title: 'Database', detail: 'Supabase: GPS & SOS logs' },
+      { title: 'Database', detail: 'SQLite WAL: GPS & SOS logs' },
       { title: '19 REST APIs', detail: 'NDMA / SDMA / CWC ready' },
     ],
   },
@@ -528,7 +528,7 @@ export const OFFLINE_FAILSAFE_CHAIN: OfflineChainNode[] = [
     id: 'sync',
     badge: 'SYNC',
     title: 'Cloud sync',
-    subtitle: 'Supabase + FastAPI',
+    subtitle: 'SQLite WAL + Express',
     protocol: 'WebSocket Push Queue',
     accentHex: '#0D9488',
     latencyMs: 1820,
@@ -570,7 +570,7 @@ export const TECH_STACK_COLUMNS: TechStackGroup[] = [
     category: 'Backend & Cloud',
     accentHex: '#16794F',
     role: 'Real-Time Sync & APIs',
-    items: ['FastAPI', 'Supabase', 'Vercel'],
+    items: ['Express API', 'SQLite WAL', 'SSE Stream'],
   },
   {
     category: 'AI / ML',
@@ -645,11 +645,11 @@ export const ARCHITECTURE_LAYERS: ArchitectureLayer[] = [
     num: '05',
     title: 'Cloud / Backend Intelligence',
     subtitle: 'Data + AI + Infrastructure',
-    protocol: 'FastAPI · Supabase · .pkl Store',
+    protocol: 'Express · SQLite WAL · RF+LogReg',
     items: [
-      { label: 'Database', detail: 'Last GPS · SOS logs (Supabase / Postgres)' },
-      { label: 'FastAPI Server', detail: '19 REST API endpoints + WebSockets' },
-      { label: 'ML Model Store', detail: 'Random Forest · LSTM (.pkl)' },
+      { label: 'Database', detail: 'SQLite WAL: GPS, SOS, alerts & API cache' },
+      { label: 'Express Server', detail: '19 REST API endpoints + SSE live stream' },
+      { label: 'ML Model Store', detail: 'Trained 25-tree RF + LogReg (model-artifact.json)' },
     ],
   },
   {
@@ -771,7 +771,7 @@ export const BENEFIT_POINTS = [
   {
     num: '3',
     title: 'Command Interoperability',
-    desc: '19 REST APIs and live Supabase WebSockets feed instant victim triage queues into NDRF and SDMA command centers.',
+    desc: '19 REST APIs and live SQLite WAL + SSE event streams feed instant victim triage queues into NDRF and SDMA command centers.',
   },
   {
     num: '4',
@@ -950,7 +950,7 @@ export const GOVT_SYSTEMS_MATRIX: GovtSystemComparisonRow[] = [
     sasiaffgs: 'None',
     cflood: 'None',
     sachet: 'None',
-    neernetra: 'Supabase → NDRF Queue',
+    neernetra: 'SQLite → NDRF Queue',
   },
   {
     capability: 'Extra Physical Hardware CAPEX',

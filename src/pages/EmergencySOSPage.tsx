@@ -1238,7 +1238,7 @@ export const EmergencySOSPage: React.FC = () => {
           ))}
         </div>
         <p className="text-[11px] text-[#525B54] dark:text-[#98A89D]">
-          Production deployment requires FastAPI + PostgreSQL/PostGIS backend authentication, encrypted storage, and strict role-based access control. Personal phone numbers are masked for non-authorized viewers.
+          Backed by Express + SQLite persistence (<code className="font-mono">/api/v1/sos/beacon</code>) with HMAC bearer authentication and live SSE sync when running the full stack. Personal phone numbers remain masked for non-authorized viewers.
         </p>
       </section>
 

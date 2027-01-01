@@ -553,7 +553,7 @@ export const LiveIntelligenceDesk: React.FC = () => {
           </div>
         )}
 
-        {/* TAB 1: Real 12-Tree ML Ensemble + 72h Hydrograph */}
+        {/* TAB 1: Trained 25-Tree RF + LogReg Ensemble + 72h Hydrograph */}
         {tab === 'ml' && (
           <div className="space-y-5">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">

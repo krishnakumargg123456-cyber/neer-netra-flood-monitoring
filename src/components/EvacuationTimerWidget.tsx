@@ -144,7 +144,7 @@ export const EvacuationTimerWidget: React.FC = () => {
             <button
               type="button"
               onClick={() => setRunning((r) => !r)}
-              className="px-3.5 py-2 rounded-lg bg-[#FCD34D] hover:bg-[#FBBF24] text-[#183D32] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="px-3.5 py-2 rounded-md bg-white hover:bg-[#E7EEE8] text-[#10211B] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
             >
               {running ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
               {running ? t.evacPause : t.evacStart}

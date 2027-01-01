@@ -804,19 +804,19 @@ export const AUTHORITATIVE_DATA_SOURCES: DataSourceEntry[] = [
     name: 'Tomorrow.io & Agromonitoring',
     role: 'Hyper-local weather, rainfall intensity, soil moisture & atmospheric telemetry ingestion',
     status: 'Requires API / Portal Access',
-    notes: 'Specified in NeerNetra production architecture (PDF Pages 4 & 9); live Open-Meteo active in browser preview.',
+    notes: 'Active via Open-Meteo weather & soil moisture APIs; Tomorrow.io/Agro keys can be plugged into server/externalApis.mjs.',
   },
   {
     name: 'Open-Elevation & India-WRIS',
     role: 'Catchment terrain elevation profiles & Indian river basin hydrological records',
     status: 'Requires API / Portal Access',
-    notes: 'Specified in NeerNetra Data Input & Live Telemetry pipeline (PDF Pages 4 & 9).',
+    notes: 'Copernicus GLO-90 DEM elevation is live via Open-Meteo Elevation API; India-WRIS webhook ready at /api/v1/webhooks/cwc-stage.',
   },
   {
     name: 'USGS Earthquake API & NASA POWER',
     role: 'Seismic/cryo-seismic tremor monitoring & historical meteorological baselines',
     status: 'Requires API / Portal Access',
-    notes: 'Supports Langtang Lirung (Aug 2026) tremor misclassification mitigation & baseline calibration (PDF Page 9).',
+    notes: 'Live USGS Earthquake GeoJSON API integrated for Himalayan arc cryo-seismic vs. tectonic tremor screening.',
   },
   {
     name: 'SAsiaFFGS (IMD) · C-FLOOD (CWC) · SACHET (NDMA)',

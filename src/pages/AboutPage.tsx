@@ -69,27 +69,27 @@ export const AboutPage: React.FC = () => {
   return (
     <div className="space-y-12 pb-12">
       {/* 1. Editorial Hero */}
-      <section className="relative min-h-[410px] rounded-3xl overflow-hidden border border-[#1E4438] shadow-[0_20px_54px_rgba(11,30,24,0.24)]">
+      <section className="relative min-h-[380px] rounded-xl overflow-hidden border border-[#20382F]">
         <SafeImage
           src={PHOTO_ASSETS.ndrfCommand}
-          alt="Modern Indian disaster response command center monitoring river basin GIS contour maps"
+          alt="Indian disaster response command center monitoring river basin GIS maps"
           className="w-full h-full object-cover absolute inset-0"
           fallbackTitle="Building a Flood-Resilient Future"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#071611]/94 via-[#0B221B]/86 to-[#071611]/62" />
-        <div className="relative z-10 p-7 sm:p-11 lg:p-13 text-[#FAFAF7] space-y-5">
-          <div className="flex flex-wrap items-center gap-2 text-[10.5px] font-bold uppercase tracking-[0.14em]">
-            <span className="px-3 py-1 rounded-full bg-[#FCD34D]/15 border border-[#FCD34D]/45 text-[#FCD34D] inline-flex items-center gap-1.5">
+        <div className="absolute inset-0 bg-gradient-to-r from-[#0C1914]/94 via-[#0E2019]/86 to-[#0C1914]/60" />
+        <div className="relative z-10 p-7 sm:p-11 lg:p-12 text-[#F5F7F5] space-y-5">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium uppercase tracking-[0.12em]">
+            <span className="px-2.5 py-1 rounded-md bg-white/10 border border-white/20 text-white inline-flex items-center gap-1.5">
               <Award className="w-3.5 h-3.5" />
               Team {HACKATHON_META.teamName}
             </span>
           </div>
 
           <div className="max-w-3xl space-y-2.5">
-            <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight leading-tight text-white">
+            <h1 className="font-display text-3xl sm:text-5xl font-semibold tracking-tight leading-[1.06] text-white">
               NeerNetra — Building a Flood-Resilient Future
             </h1>
-            <div className="text-lg sm:text-xl font-medium text-[#A8D1B5]">
+            <div className="text-base sm:text-lg font-medium text-[#B8CABF]">
               {HACKATHON_META.tagline} · {HACKATHON_META.eventSubtitle}
             </div>
             <p className="text-sm sm:text-base text-[#DCE5DD] leading-relaxed max-w-2xl">
@@ -98,29 +98,29 @@ export const AboutPage: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1 max-w-4xl">
-            <div className="rounded-xl bg-black/40 border border-white/18 backdrop-blur-xs px-3.5 py-2.5">
-              <div className="text-[9.5px] uppercase tracking-wider text-[#A8D1B5] font-bold">Problem Statement</div>
+            <div className="rounded-lg bg-black/35 border border-white/15 px-3.5 py-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-[#9BC4AA] font-medium">Focus</div>
               <div className="text-sm font-semibold text-white mt-0.5">{HACKATHON_META.problemStatement}</div>
             </div>
-            <div className="rounded-xl bg-black/40 border border-white/18 backdrop-blur-xs px-3.5 py-2.5">
-              <div className="text-[9.5px] uppercase tracking-wider text-[#A8D1B5] font-bold">Focus Domain</div>
+            <div className="rounded-lg bg-black/35 border border-white/15 px-3.5 py-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-[#9BC4AA] font-medium">Domain</div>
               <div className="text-sm font-semibold text-white mt-0.5">{HACKATHON_META.hackathonTheme}</div>
             </div>
-            <div className="rounded-xl bg-black/40 border border-white/18 backdrop-blur-xs px-3.5 py-2.5">
-              <div className="text-[9.5px] uppercase tracking-wider text-[#A8D1B5] font-bold">Platform Type</div>
-              <div className="text-sm font-semibold text-white mt-0.5">{HACKATHON_META.psCategory}</div>
+            <div className="rounded-lg bg-black/35 border border-white/15 px-3.5 py-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-[#9BC4AA] font-medium">Model Engine</div>
+              <div className="text-sm font-semibold text-white mt-0.5">25-Tree RF + LogReg</div>
             </div>
-            <div className="rounded-xl bg-black/40 border border-white/18 backdrop-blur-xs px-3.5 py-2.5">
-              <div className="text-[9.5px] uppercase tracking-wider text-[#A8D1B5] font-bold">Team Name</div>
-              <div className="text-sm font-semibold text-[#FCD34D] mt-0.5">Team {HACKATHON_META.teamName}</div>
+            <div className="rounded-lg bg-black/35 border border-white/15 px-3.5 py-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-[#9BC4AA] font-medium">Team</div>
+              <div className="text-sm font-semibold text-white mt-0.5">Team {HACKATHON_META.teamName}</div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 pt-2">
+          <div className="flex flex-wrap items-center gap-2 pt-2">
             <button
               type="button"
               onClick={() => setPitchModeOpen(true)}
-              className="px-5 py-2.5 rounded-full bg-[#FCD34D] text-[#183D32] hover:bg-[#FBBF24] text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-10 px-4.5 rounded-md bg-white text-[#10211B] hover:bg-[#E7EEE8] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <Presentation className="w-4 h-4" />
               {t.pitchMode}
@@ -128,21 +128,21 @@ export const AboutPage: React.FC = () => {
             <button
               type="button"
               onClick={() => techRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-              className="px-4 py-2.5 rounded-full bg-white/12 border border-white/30 text-[#FAFAF7] hover:bg-white/20 text-xs sm:text-sm font-semibold cursor-pointer"
+              className="h-10 px-4 rounded-md bg-white/10 border border-white/25 text-white hover:bg-white/18 text-xs sm:text-sm font-medium cursor-pointer"
             >
-              AI Core &amp; Mesh Sim
+              Risk Pipeline &amp; Mesh
             </button>
             <button
               type="button"
               onClick={() => apiRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-              className="px-4 py-2.5 rounded-full bg-white/12 border border-white/30 text-[#FAFAF7] hover:bg-white/20 text-xs sm:text-sm font-semibold cursor-pointer"
+              className="h-10 px-4 rounded-md bg-white/10 border border-white/25 text-white hover:bg-white/18 text-xs sm:text-sm font-medium cursor-pointer"
             >
               19 REST APIs
             </button>
             <button
               type="button"
               onClick={() => researchRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-              className="px-4 py-2.5 rounded-full bg-white/12 border border-white/30 text-[#FAFAF7] hover:bg-white/20 text-xs sm:text-sm font-semibold cursor-pointer"
+              className="h-10 px-4 rounded-md bg-white/10 border border-white/25 text-white hover:bg-white/18 text-xs sm:text-sm font-medium cursor-pointer"
             >
               Research
             </button>
@@ -150,7 +150,7 @@ export const AboutPage: React.FC = () => {
               href={HACKATHON_META.githubUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-4 py-2.5 rounded-full bg-black/45 border border-white/25 text-white hover:bg-black/65 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5"
+              className="h-10 px-4 rounded-md bg-black/40 border border-white/20 text-white hover:bg-black/60 text-xs sm:text-sm font-medium inline-flex items-center gap-1.5"
             >
               <Github className="w-4 h-4" />
               GitHub
@@ -159,14 +159,14 @@ export const AboutPage: React.FC = () => {
               href={HACKATHON_META.livePrototypeUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-4 py-2.5 rounded-full bg-[#16794F] text-white hover:bg-[#1E9160] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5"
+              className="h-10 px-4 rounded-md bg-[#13342A] border border-white/20 text-white hover:bg-[#1B4A3C] text-xs sm:text-sm font-medium inline-flex items-center gap-1.5"
             >
-              Live Prototype <ExternalLink className="w-3.5 h-3.5" />
+              Live App <ExternalLink className="w-3.5 h-3.5" />
             </a>
             <button
               type="button"
               onClick={() => window.print()}
-              className="print:hidden px-4 py-2.5 rounded-full border border-white/40 text-[#FAFAF7] hover:bg-white/10 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="print:hidden h-10 px-4 rounded-md border border-white/30 text-white hover:bg-white/10 text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               {t.printSummary}
@@ -262,11 +262,11 @@ export const AboutPage: React.FC = () => {
           {/* 5-Column Technology Stack */}
           <div className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-2xl p-5 sm:p-7 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-[#183D32] dark:text-[#A8D1B5]">
-                5-Column Technology Stack (PDF Specification)
+              <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#13342A] dark:text-[#9FC6AD]">
+                5-Column Technology Stack
               </h3>
-              <span className="text-[11px] text-[#525B54] dark:text-[#8EA292]">
-                Target Architecture + Live Web Prototype
+              <span className="text-[11px] text-[#525B54] dark:text-[#98ADA0]">
+                Full-Stack Architecture · Web, API, ML &amp; Edge
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
@@ -299,8 +299,8 @@ export const AboutPage: React.FC = () => {
                 </div>
               ))}
             </div>
-            <p className="text-[11px] text-[#525B54] dark:text-[#8EA292]">
-              Note: This interactive web showcase runs as a React 19 + Vite + TypeScript SPA featuring MapLibre GL JS, Leaflet, Recharts, Open-Meteo live weather, and client-side simulation layers alongside the target Next.js 14 / FastAPI / Supabase / React Native Android APK architecture.
+            <p className="text-[11px] text-[#525B54] dark:text-[#98ADA0]">
+              Runs React 19 + Vite + TypeScript with Leaflet/MapLibre GIS, Recharts, live Open-Meteo / GloFAS / USGS / NASA EONET / OSRM APIs, an Express + SQLite WAL backend (<code className="font-mono">server/index.mjs</code>) with 19 REST endpoints and SSE streaming, plus the trained 25-tree Random Forest + Logistic Regression ensemble (<code className="font-mono">NeerNetra-HydroRF-v2.1</code>).
             </p>
           </div>
         </section>
@@ -597,11 +597,11 @@ export const AboutPage: React.FC = () => {
 
       {/* 10. Team CipherNova */}
       <ScrollReveal>
-        <section className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-3xl p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center shadow-xs">
-          <div className="lg:col-span-4 rounded-2xl bg-[#0F261F] text-[#FAFAF7] flex flex-col items-center justify-center text-center p-7 space-y-2 h-full">
-            <Compass className="w-10 h-10 text-[#FCD34D]" />
-            <div className="font-display text-3xl font-bold">Team {HACKATHON_META.teamName}</div>
-            <div className="text-xs text-[#DCE5DD] font-medium">
+        <section className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#23332B] rounded-xl p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          <div className="lg:col-span-4 rounded-xl bg-[#10211B] text-white flex flex-col items-center justify-center text-center p-7 space-y-2.5 h-full">
+            <Compass className="w-9 h-9 text-[#9FC6AD]" />
+            <div className="font-display text-3xl font-semibold">Team {HACKATHON_META.teamName}</div>
+            <div className="text-xs text-[#C8D9CE]">
               NeerNetra · Flash Flood Intelligence
             </div>
             <div className="pt-2 flex flex-wrap justify-center gap-2">
@@ -609,7 +609,7 @@ export const AboutPage: React.FC = () => {
                 href={HACKATHON_META.githubUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3 py-1.5 rounded-full bg-white/12 hover:bg-white/22 text-[11px] font-semibold inline-flex items-center gap-1"
+                className="px-3 py-1.5 rounded-md bg-white/10 hover:bg-white/18 text-[11px] font-medium inline-flex items-center gap-1"
               >
                 <Github className="w-3.5 h-3.5" />
                 Code
@@ -618,7 +618,7 @@ export const AboutPage: React.FC = () => {
                 href={HACKATHON_META.livePrototypeUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3 py-1.5 rounded-full bg-[#FCD34D] text-[#183D32] text-[11px] font-bold inline-flex items-center gap-1"
+                className="px-3 py-1.5 rounded-md bg-white text-[#10211B] hover:bg-[#E7EEE8] text-[11px] font-semibold inline-flex items-center gap-1"
               >
                 Live <ExternalLink className="w-3 h-3" />
               </a>
@@ -627,10 +627,10 @@ export const AboutPage: React.FC = () => {
 
           <div className="lg:col-span-8 space-y-4">
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#244B3B] dark:text-[#A8B9A0]">
+              <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#525B54] dark:text-[#98ADA0]">
                 Built by Team {HACKATHON_META.teamName}
               </div>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#183D32] dark:text-[#EEF2EE]">
+              <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#1C201D] dark:text-white">
                 Core Engineering &amp; Research Workstreams
               </h2>
             </div>
@@ -639,10 +639,10 @@ export const AboutPage: React.FC = () => {
               {HACKATHON_META.teamTracks.map((tr) => (
                 <div
                   key={tr.code}
-                  className="nn-card-lift rounded-2xl border border-[#E7E8E1] dark:border-[#24362D] bg-[#FAFAF7] dark:bg-[#101915] p-4 space-y-2.5"
+                  className="nn-card-lift rounded-xl border border-[#E2E2DC] dark:border-[#23332B] bg-[#F6F6F2] dark:bg-[#0E1512] p-4 space-y-2.5"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-[#183D32] text-[#FCD34D] font-mono font-bold text-sm flex items-center justify-center shrink-0">
+                    <div className="w-9 h-9 rounded-md bg-[#13342A] text-white font-mono font-semibold text-xs flex items-center justify-center shrink-0">
                       {tr.code}
                     </div>
                     <div className="min-w-0">

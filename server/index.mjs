@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  closeDb,
   getDb,
   getDbStats,
   logActivity,
@@ -26,11 +27,13 @@ import {
   mapBasin,
   mapMesh,
   mapReport,
+  mapRoad,
   mapShelter,
   mapSOS,
   mapTeam,
   mapUserPublic,
   nowISTString,
+  safeJsonParse,
 } from './db.mjs';
 import { extractBearerUser, hashPassword, signToken, verifyPassword } from './auth.mjs';
 import { getModelPublicInfo, runTrainedInference } from './ml/inference.mjs';
@@ -58,16 +61,66 @@ const db = getDb();
 const app = express();
 app.use(express.json({ limit: '2mb' }));
 
-// Clean CORS & basic hardening headers
+// Clean CORS & hardening headers
 app.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,PUT,DELETE,OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'geolocation=(self), microphone=(), camera=()');
   res.setHeader('X-Powered-By', 'NeerNetra-CipherNova');
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
 });
+
+// Lightweight in-memory sliding-window rate limiter (zero external deps)
+const rateBuckets = new Map();
+function createRateLimiter(bucketName, maxRequests, windowMs) {
+  return (req, res, next) => {
+    const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'local').split(',')[0].trim();
+    const key = `${bucketName}:${ip}`;
+    const now = Date.now();
+    const entry = rateBuckets.get(key);
+    if (!entry || now > entry.resetAt) {
+      rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+      return next();
+    }
+    if (entry.count >= maxRequests) {
+      res.setHeader('Retry-After', String(Math.ceil((entry.resetAt - now) / 1000)));
+      return res.status(429).json({ error: 'Rate limit exceeded. Please retry shortly.' });
+    }
+    entry.count += 1;
+    next();
+  };
+}
+const authLimiter = createRateLimiter('auth', 40, 60_000);
+const aiLimiter = createRateLimiter('ai', 30, 60_000);
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of rateBuckets) {
+    if (now > v.resetAt) rateBuckets.delete(k);
+  }
+}, 5 * 60_000).unref?.();
+
+const VALID_ROLES = new Set(['Citizen', 'Responder', 'Authority', 'Admin']);
+const VALID_ALERT_CATEGORIES = new Set(['Information', 'Moderate Warning', 'High Risk', 'Emergency']);
+const VALID_ALERT_STATUSES = new Set(['Active', 'Monitoring', 'Resolved']);
+const VALID_RISK_LEVELS = new Set(['High', 'Moderate', 'Low']);
+const VALID_PRIORITIES = new Set(['Critical', 'High', 'Medium', 'Low']);
+const VALID_VERIFICATIONS = new Set(['Verified Authority', 'Community Verified', 'Pending Review', 'Rejected']);
+const VALID_TEAM_OPS = new Set(['Available', 'Assigned', 'En Route', 'On Site', 'Unavailable', 'Deployed', 'Standby']);
+const VALID_ROAD_STATUSES = new Set(['Clear', 'Caution', 'Flood-Affected', 'Unverified']);
+
+function clampStr(val, maxLen, fallback = '') {
+  const s = String(val ?? fallback).trim();
+  return s.length > maxLen ? s.slice(0, maxLen) : s;
+}
+
+function isValidCoord(lat, lng) {
+  return Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+}
 
 // Simple response timing helper
 app.use((req, res, next) => {
@@ -189,7 +242,7 @@ app.get('/api/v1/ml/model-info', (req, res) => {
 /* =====================================================================
  * Authentication Endpoints (Salted scrypt + HMAC Bearer Tokens)
  * ===================================================================== */
-app.post('/api/v1/auth/register', (req, res) => {
+app.post('/api/v1/auth/register', authLimiter, (req, res) => {
   const { name, email, password, role = 'Citizen', state = '', district = '', organization = '', badgeId = '', phone = '' } = req.body || {};
   const cleanEmail = String(email || '').trim().toLowerCase();
   if (!name || String(name).trim().length < 2) {
@@ -206,7 +259,11 @@ app.post('/api/v1/auth/register', (req, res) => {
     return res.status(409).json({ error: 'An account with this email already exists.' });
   }
 
-  const allowedRole = ['Citizen', 'Responder', 'Authority', 'Admin'].includes(role) ? role : 'Citizen';
+  const allowPrivSignup = process.env.ALLOW_PRIVILEGED_SIGNUP !== 'false';
+  const requestedRole = VALID_ROLES.has(role) ? role : 'Citizen';
+  const allowedRole = !allowPrivSignup && (requestedRole === 'Admin' || requestedRole === 'Authority')
+    ? 'Citizen'
+    : requestedRole;
   const id = `USR-${Date.now().toString(36).toUpperCase()}`;
   const now = new Date().toISOString();
   const region = [district, state].filter(Boolean).join(', ') || 'All India';
@@ -227,7 +284,7 @@ app.post('/api/v1/auth/register', (req, res) => {
   res.status(201).json({ token, user: publicUser });
 });
 
-app.post('/api/v1/auth/login', (req, res) => {
+app.post('/api/v1/auth/login', authLimiter, (req, res) => {
   const { email, password } = req.body || {};
   const cleanEmail = String(email || '').trim().toLowerCase();
   const userRow = db.prepare('SELECT * FROM users WHERE email = ?').get(cleanEmail);
@@ -472,7 +529,7 @@ app.get('/api/v1/geocode/search', async (req, res) => {
   }
 });
 
-app.post('/api/v1/ai/briefing', async (req, res) => {
+app.post('/api/v1/ai/briefing', aiLimiter, async (req, res) => {
   const { basinId, lat, lng, language = 'en', question = '', telemetry: clientTel, forecast: clientForecast } = req.body || {};
   const row = basinId ? db.prepare('SELECT * FROM basins WHERE id = ?').get(basinId) : null;
   const basin = row ? mapBasin(row) : { id: 'custom', name: 'Selected Location', district: `${lat || ''}`, state: `${lng || ''}`, riskLevel: 'Moderate', rainfallMm24h: 0, soilMoisturePct: 50 };
@@ -499,13 +556,21 @@ app.post('/api/v1/ai/briefing', async (req, res) => {
 // API 6: POST /api/v1/sos/beacon
 app.post('/api/v1/sos/beacon', (req, res) => {
   const body = req.body || {};
-  const id = body.id || `SOS-${Math.floor(9100 + Math.random() * 899)}`;
-  const lat = Number(body.lat) || 26.185;
-  const lng = Number(body.lng) || 91.745;
+  const requestedId = body.id ? clampStr(body.id, 32) : '';
+  const idExists = requestedId && db.prepare('SELECT 1 FROM sos_requests WHERE id = ?').get(requestedId);
+  const id = requestedId && !idExists
+    ? requestedId
+    : `SOS-${Math.floor(9100 + Math.random() * 899)}-${Date.now().toString(36).slice(-2).toUpperCase()}`;
+  const rawLat = Number(body.lat ?? 26.185);
+  const rawLng = Number(body.lng ?? 91.745);
+  const lat = isValidCoord(rawLat, rawLng) ? rawLat : 26.185;
+  const lng = isValidCoord(rawLat, rawLng) ? rawLng : 91.745;
+  const batteryPct = Math.min(100, Math.max(0, Math.round(Number(body.batteryPct ?? 50))));
+  const priority = VALID_PRIORITIES.has(body.priority) ? body.priority : 'High';
   const ts = nowISTString();
   const hms = new Date().toTimeString().slice(0, 8);
   const crumbs = [{ lat, lng, timestamp: hms }];
-  const timeline = [{ stage: 'SOS Received', timestamp: ts, actor: body.channel || 'Citizen App' }];
+  const timeline = [{ stage: 'SOS Received', timestamp: ts, actor: clampStr(body.channel, 40, 'Citizen App') }];
 
   db.prepare(`
     INSERT INTO sos_requests (
@@ -516,23 +581,23 @@ app.post('/api/v1/sos/beacon', (req, res) => {
     ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
   `).run(
     id,
-    String(body.citizenName || 'Citizen Reporter'),
-    String(body.phone || '+91 00000 00000'),
-    String(body.emergencyContact || '112'),
-    String(body.category || 'Flood emergency'),
-    String(body.message || 'Immediate assistance requested.'),
-    String(body.locationLabel || `${lat.toFixed(3)}°N, ${lng.toFixed(3)}°E`),
-    String(body.basinId || 'brahmaputra'),
+    clampStr(body.citizenName, 80, 'Citizen Reporter'),
+    clampStr(body.phone, 24, '+91 00000 00000'),
+    clampStr(body.emergencyContact, 24, '112'),
+    clampStr(body.category, 48, 'Flood emergency'),
+    clampStr(body.message, 600, 'Immediate assistance requested.'),
+    clampStr(body.locationLabel, 120, `${lat.toFixed(3)}°N, ${lng.toFixed(3)}°E`),
+    clampStr(body.basinId, 40, 'brahmaputra'),
     lat,
     lng,
-    Number(body.batteryPct) || 50,
-    Math.max(1, Number(body.victimCount) || 1),
-    String(body.victimStatus || 'Awaiting triage'),
-    String(body.priority || 'High'),
+    batteryPct,
+    Math.min(500, Math.max(1, Math.round(Number(body.victimCount) || 1))),
+    clampStr(body.victimStatus, 160, 'Awaiting triage'),
+    priority,
     'New Request',
     null,
-    String(body.channel || 'Cellular'),
-    Number(body.hopsUsed) || 0,
+    clampStr(body.channel, 32, 'Cellular'),
+    Math.min(7, Math.max(0, Math.round(Number(body.hopsUsed) || 0))),
     ts,
     JSON.stringify(crumbs),
     'SOS Received',
@@ -551,10 +616,12 @@ app.post('/api/v1/sos/beacon', (req, res) => {
 app.post('/api/v1/sos/:id/gps-breadcrumb', (req, res) => {
   const row = db.prepare('SELECT * FROM sos_requests WHERE id = ?').get(req.params.id);
   if (!row) return res.status(404).json({ error: 'SOS not found' });
-  const crumbs = JSON.parse(row.gps_breadcrumbs_json || '[]');
-  const lat = Number(req.body?.lat ?? row.lat + (Math.random() - 0.5) * 0.0007);
-  const lng = Number(req.body?.lng ?? row.lng + (Math.random() - 0.5) * 0.0007);
-  const batteryPct = Number(req.body?.batteryPct ?? Math.max(5, row.battery_pct - 1));
+  const crumbs = safeJsonParse(row.gps_breadcrumbs_json, []);
+  const rawLat = req.body?.lat !== undefined ? Number(req.body.lat) : row.lat + (Math.random() - 0.5) * 0.0007;
+  const rawLng = req.body?.lng !== undefined ? Number(req.body.lng) : row.lng + (Math.random() - 0.5) * 0.0007;
+  const lat = isValidCoord(rawLat, rawLng) ? rawLat : row.lat;
+  const lng = isValidCoord(rawLat, rawLng) ? rawLng : row.lng;
+  const batteryPct = Math.min(100, Math.max(0, Math.round(Number(req.body?.batteryPct ?? Math.max(5, row.battery_pct - 1)))));
   crumbs.push({ lat: Number(lat.toFixed(5)), lng: Number(lng.toFixed(5)), timestamp: new Date().toTimeString().slice(0, 8) });
   const trimmed = crumbs.slice(-40);
   db.prepare('UPDATE sos_requests SET lat = ?, lng = ?, battery_pct = ?, gps_breadcrumbs_json = ? WHERE id = ?').run(
@@ -597,12 +664,13 @@ app.patch('/api/v1/sos/:id/dispatch', (req, res) => {
     'Incident Closed': 'Closed',
   };
 
-  const nextStage = stage || row.dispatch_stage || 'Incident Verified';
-  const nextStatus = status || stageToStatus[nextStage] || row.status;
-  const nextPriority = priority || row.priority;
-  const nextTeam = teamId !== undefined ? teamId : row.assigned_team_id;
-  const timeline = JSON.parse(row.dispatch_timeline_json || '[]');
-  timeline.push({ stage: nextStage, timestamp: nowISTString(), actor, note: note || undefined });
+  const nextStage = clampStr(stage || row.dispatch_stage || 'Incident Verified', 48);
+  const nextStatus = status ? clampStr(status, 32) : (stageToStatus[nextStage] || row.status);
+  const nextPriority = VALID_PRIORITIES.has(priority) ? priority : row.priority;
+  const teamExists = teamId ? Boolean(db.prepare('SELECT 1 FROM rescue_teams WHERE id = ?').get(String(teamId))) : false;
+  const nextTeam = teamId !== undefined ? (teamExists ? String(teamId) : null) : row.assigned_team_id;
+  const timeline = safeJsonParse(row.dispatch_timeline_json, []);
+  timeline.push({ stage: nextStage, timestamp: nowISTString(), actor: clampStr(actor, 64, 'Command Desk'), note: note ? clampStr(note, 240) : undefined });
 
   const dispatchedAt = nextStatus === 'Assigned' && !row.dispatched_at ? nowISTString() : row.dispatched_at;
   const resolvedAt = nextStatus === 'Rescued' || nextStatus === 'Closed' ? nowISTString() : row.resolved_at;
@@ -831,11 +899,21 @@ app.post('/api/v1/webhooks/cwc-stage', (req, res) => {
   res.json({ station: updated.name, gauge_m: nextLevel, discharge_cumecs: nextDischarge, risk_level: riskLevel, model_reseeded: true });
 });
 
-// API 19: GET /api/v1/audit/export
+// API 19: GET /api/v1/audit/export (supports ?format=csv or JSON)
 app.get('/api/v1/audit/export', (req, res) => {
   const logs = db.prepare('SELECT * FROM activity_logs ORDER BY created_at DESC LIMIT 200').all();
   const sosCount = db.prepare('SELECT COUNT(*) AS c FROM sos_requests').get().c;
   const alertCount = db.prepare('SELECT COUNT(*) AS c FROM alerts').get().c;
+  if (req.query.format === 'csv') {
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = ['id,actor,role,action,module,timestamp,created_at'];
+    for (const l of logs) {
+      rows.push([l.id, l.actor, l.role, l.action, l.module, l.timestamp, l.created_at].map(esc).join(','));
+    }
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="neernetra-audit-log.csv"');
+    return res.send(rows.join('\n'));
+  }
   res.json({
     format: 'JSON',
     exportedAt: new Date().toISOString(),
@@ -852,30 +930,35 @@ app.get('/api/v1/alerts', (req, res) => {
 
 app.post('/api/v1/alerts', (req, res) => {
   const b = req.body || {};
-  const id = `ALT-${Math.floor(2500 + Math.random() * 7400)}`;
+  const id = `ALT-${Math.floor(2500 + Math.random() * 7400)}-${Date.now().toString(36).slice(-2).toUpperCase()}`;
   const issuedAt = nowISTString();
+  const category = VALID_ALERT_CATEGORIES.has(b.category) ? b.category : 'Moderate Warning';
+  const status = VALID_ALERT_STATUSES.has(b.status) ? b.status : 'Active';
   db.prepare(`
     INSERT INTO alerts (id, title, location, basin_id, category, message, issued_at, expires_at, status, source, is_demo)
     VALUES (?,?,?,?,?,?,?,?,?,?,?)
   `).run(
-    id, String(b.title || 'Flood Advisory'), String(b.location || 'India'), String(b.basinId || 'brahmaputra'),
-    String(b.category || 'Moderate Warning'), String(b.message || ''), issuedAt,
-    String(b.expiresAt || 'Next 12 hours'), String(b.status || 'Active'),
-    String(b.source || 'NeerNetra Command API'), b.isDemo ? 1 : 0
+    id, clampStr(b.title, 140, 'Flood Advisory'), clampStr(b.location, 100, 'India'), clampStr(b.basinId, 40, 'brahmaputra'),
+    category, clampStr(b.message, 800, ''), issuedAt,
+    clampStr(b.expiresAt, 60, 'Next 12 hours'), status,
+    clampStr(b.source, 80, 'NeerNetra Command API'), b.isDemo ? 1 : 0
   );
   const created = mapAlert(db.prepare('SELECT * FROM alerts WHERE id = ?').get(id));
-  const logEntry = logActivity(String(b.actor || 'Team CipherNova'), 'Authority', `Published alert: ${created.title}`, 'Smart Alerts');
+  const logEntry = logActivity(clampStr(b.actor, 64, 'Team CipherNova'), 'Authority', `Published alert: ${created.title}`, 'Smart Alerts');
   broadcastEvent('alert_created', created);
   broadcastEvent('log_added', logEntry);
   res.status(201).json({ alert: created });
 });
 
 app.patch('/api/v1/alerts/:id', (req, res) => {
-  const { status } = req.body || {};
-  db.prepare('UPDATE alerts SET status = ? WHERE id = ?').run(String(status || 'Resolved'), req.params.id);
-  const row = db.prepare('SELECT * FROM alerts WHERE id = ?').get(req.params.id);
-  if (!row) return res.status(404).json({ error: 'Alert not found' });
-  const updated = mapAlert(row);
+  const existing = db.prepare('SELECT * FROM alerts WHERE id = ?').get(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Alert not found' });
+  const nextStatus = req.body?.status;
+  if (!VALID_ALERT_STATUSES.has(nextStatus)) {
+    return res.status(400).json({ error: 'Invalid status. Must be Active, Monitoring, or Resolved.' });
+  }
+  db.prepare('UPDATE alerts SET status = ? WHERE id = ?').run(nextStatus, req.params.id);
+  const updated = mapAlert(db.prepare('SELECT * FROM alerts WHERE id = ?').get(req.params.id));
   broadcastEvent('alert_updated', updated);
   res.json({ alert: updated });
 });
@@ -886,14 +969,14 @@ app.get('/api/v1/community', (req, res) => {
 
 app.post('/api/v1/community', (req, res) => {
   const b = req.body || {};
-  const id = `RPT-${Math.floor(600 + Math.random() * 900)}`;
+  const id = `RPT-${Math.floor(600 + Math.random() * 900)}-${Date.now().toString(36).slice(-2).toUpperCase()}`;
   db.prepare(`
     INSERT INTO community_reports (id, author, role, location, basin_id, category, title, description, timestamp, verification, upvotes, created_at)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
   `).run(
-    id, String(b.author || 'Citizen'), String(b.role || 'Citizen'), String(b.location || 'India'),
-    String(b.basinId || 'brahmaputra'), String(b.category || 'Water Level Update'),
-    String(b.title || 'Field update'), String(b.description || ''), 'Just now',
+    id, clampStr(b.author, 64, 'Citizen'), clampStr(b.role, 24, 'Citizen'), clampStr(b.location, 100, 'India'),
+    clampStr(b.basinId, 40, 'brahmaputra'), clampStr(b.category, 48, 'Water Level Update'),
+    clampStr(b.title, 140, 'Field update'), clampStr(b.description, 1000, ''), 'Just now',
     'Pending Review', 0, new Date().toISOString()
   );
   const created = mapReport(db.prepare('SELECT * FROM community_reports WHERE id = ?').get(id));
@@ -902,35 +985,112 @@ app.post('/api/v1/community', (req, res) => {
 });
 
 app.patch('/api/v1/community/:id/verify', (req, res) => {
-  const { verification = 'Community Verified' } = req.body || {};
-  db.prepare('UPDATE community_reports SET verification = ? WHERE id = ?').run(String(verification), req.params.id);
-  const row = db.prepare('SELECT * FROM community_reports WHERE id = ?').get(req.params.id);
-  if (!row) return res.status(404).json({ error: 'Report not found' });
-  const updated = mapReport(row);
+  const existing = db.prepare('SELECT * FROM community_reports WHERE id = ?').get(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Report not found' });
+  const verification = req.body?.verification;
+  if (!VALID_VERIFICATIONS.has(verification)) {
+    return res.status(400).json({ error: 'Invalid verification state.' });
+  }
+  db.prepare('UPDATE community_reports SET verification = ? WHERE id = ?').run(verification, req.params.id);
+  const updated = mapReport(db.prepare('SELECT * FROM community_reports WHERE id = ?').get(req.params.id));
   broadcastEvent('community_updated', updated);
   res.json({ report: updated });
 });
 
 app.post('/api/v1/community/:id/upvote', (req, res) => {
+  const existing = db.prepare('SELECT * FROM community_reports WHERE id = ?').get(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Report not found' });
   db.prepare('UPDATE community_reports SET upvotes = upvotes + 1 WHERE id = ?').run(req.params.id);
-  const row = db.prepare('SELECT * FROM community_reports WHERE id = ?').get(req.params.id);
-  if (!row) return res.status(404).json({ error: 'Report not found' });
-  const updated = mapReport(row);
+  const updated = mapReport(db.prepare('SELECT * FROM community_reports WHERE id = ?').get(req.params.id));
+  broadcastEvent('community_updated', updated);
+  res.json({ report: updated });
+});
+
+app.post('/api/v1/community/:id/flag', (req, res) => {
+  const existing = db.prepare('SELECT * FROM community_reports WHERE id = ?').get(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Report not found' });
+  db.prepare('UPDATE community_reports SET flagged_count = flagged_count + 1 WHERE id = ?').run(req.params.id);
+  const updated = mapReport(db.prepare('SELECT * FROM community_reports WHERE id = ?').get(req.params.id));
+  logActivity('Moderation', 'Citizen', `Flagged report ${req.params.id}: ${clampStr(req.body?.reason, 120, 'Review requested')}`, 'Community');
   broadcastEvent('community_updated', updated);
   res.json({ report: updated });
 });
 
 app.patch('/api/v1/teams/:id', (req, res) => {
-  const { operationalStatus } = req.body || {};
-  const mappedStatus = operationalStatus === 'On Site' ? 'Deployed' : operationalStatus || 'Available';
+  const existing = db.prepare('SELECT * FROM rescue_teams WHERE id = ?').get(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Team not found' });
+  const operationalStatus = req.body?.operationalStatus || 'Available';
+  if (!VALID_TEAM_OPS.has(operationalStatus)) {
+    return res.status(400).json({ error: 'Invalid team operational status.' });
+  }
+  const mappedStatus = operationalStatus === 'On Site' ? 'Deployed' : operationalStatus;
   db.prepare('UPDATE rescue_teams SET operational_status = ?, status = ? WHERE id = ?').run(
-    String(operationalStatus || 'Available'), String(mappedStatus), req.params.id
+    operationalStatus, mappedStatus, req.params.id
   );
-  const row = db.prepare('SELECT * FROM rescue_teams WHERE id = ?').get(req.params.id);
-  if (!row) return res.status(404).json({ error: 'Team not found' });
-  const updated = mapTeam(row);
+  const updated = mapTeam(db.prepare('SELECT * FROM rescue_teams WHERE id = ?').get(req.params.id));
   broadcastEvent('team_updated', updated);
   res.json({ team: updated });
+});
+
+app.get('/api/v1/users', (req, res) => {
+  const users = db.prepare('SELECT * FROM users ORDER BY created_at DESC').all().map(mapUserPublic);
+  res.json({ count: users.length, users });
+});
+
+app.patch('/api/v1/users/:id/role', (req, res) => {
+  const existing = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'User not found' });
+  const role = req.body?.role;
+  if (!VALID_ROLES.has(role)) return res.status(400).json({ error: 'Invalid role.' });
+  db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, req.params.id);
+  const updated = mapUserPublic(db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id));
+  const logEntry = logActivity('Admin Panel', 'Admin', `Updated role for ${updated.email} → ${role}`, 'Admin Panel');
+  broadcastEvent('log_added', logEntry);
+  res.json({ user: updated });
+});
+
+app.patch('/api/v1/users/:id/status', (req, res) => {
+  const existing = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'User not found' });
+  const status = req.body?.status === 'Suspended' ? 'Suspended' : 'Active';
+  db.prepare('UPDATE users SET status = ? WHERE id = ?').run(status, req.params.id);
+  const updated = mapUserPublic(db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id));
+  res.json({ user: updated });
+});
+
+app.patch('/api/v1/basins/:id/risk', (req, res) => {
+  const existing = db.prepare('SELECT * FROM basins WHERE id = ?').get(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Basin not found' });
+  const riskLevel = req.body?.riskLevel;
+  if (!VALID_RISK_LEVELS.has(riskLevel)) return res.status(400).json({ error: 'Invalid risk level.' });
+  db.prepare('UPDATE basins SET risk_level = ?, last_updated = ? WHERE id = ?').run(
+    riskLevel, `Admin Override ${nowISTString()}`, req.params.id
+  );
+  const updated = mapBasin(db.prepare('SELECT * FROM basins WHERE id = ?').get(req.params.id));
+  broadcastEvent('basin_updated', updated);
+  res.json({ basin: updated });
+});
+
+app.get('/api/v1/roads', (req, res) => {
+  const rows = req.query.basinId
+    ? db.prepare('SELECT * FROM road_segments WHERE basin_id = ?').all(String(req.query.basinId))
+    : db.prepare('SELECT * FROM road_segments').all();
+  res.json({ count: rows.length, roads: rows.map(mapRoad) });
+});
+
+app.patch('/api/v1/roads/:id', (req, res) => {
+  const existing = db.prepare('SELECT * FROM road_segments WHERE id = ?').get(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Road segment not found' });
+  const nextStatus = req.body?.status;
+  if (!VALID_ROAD_STATUSES.has(nextStatus)) return res.status(400).json({ error: 'Invalid road status.' });
+  const nextNote = req.body?.note !== undefined ? clampStr(req.body.note, 280) : existing.note;
+  db.prepare('UPDATE road_segments SET status = ?, note = ? WHERE id = ?').run(nextStatus, nextNote, req.params.id);
+  res.json({ road: mapRoad(db.prepare('SELECT * FROM road_segments WHERE id = ?').get(req.params.id)) });
+});
+
+// Explicit JSON 404 for unknown API endpoints
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: `API route not found: ${req.method} ${req.originalUrl}` });
 });
 
 // Serve built frontend in production
@@ -948,7 +1108,7 @@ app.use((err, req, res, _next) => {
   res.status(500).json({ error: err.message || 'Internal server error' });
 });
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   const stats = getDbStats();
   const model = getModelPublicInfo();
   console.log(`\n[NeerNetra] Team CipherNova Backend running on http://localhost:${PORT}`);
@@ -956,3 +1116,21 @@ app.listen(PORT, () => {
   console.log(`[ML] ${model.modelVersion} (${model.treeCount} trees, Holdout Acc=${model.metrics.ensemble.accuracy}%, AUC=${model.metrics.ensemble.rocAuc})`);
   console.log(`[AI] Gemini advisor: ${process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY' ? 'LIVE' : 'Deterministic fallback (set GEMINI_API_KEY)'}\n`);
 });
+
+function gracefulShutdown() {
+  for (const client of sseClients) {
+    try { client.end(); } catch { /* ignore */ }
+  }
+  sseClients.clear();
+  server.close(() => {
+    closeDb();
+    process.exit(0);
+  });
+  setTimeout(() => {
+    closeDb();
+    process.exit(0);
+  }, 3000).unref?.();
+}
+
+process.on('SIGINT', gracefulShutdown);
+process.on('SIGTERM', gracefulShutdown);

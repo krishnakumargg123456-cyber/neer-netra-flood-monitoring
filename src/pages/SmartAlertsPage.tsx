@@ -665,7 +665,7 @@ export const SmartAlertsPage: React.FC = () => {
         </section>
       )}
 
-      {/* Interactive Evacuation Countdown Timer (PDF Page 4: Smart Output) */}
+      {/* Interactive Evacuation Countdown Timer */}
       <EvacuationTimerWidget />
 
       {/* 4. Professional Alert Filtering Toolbar */}
