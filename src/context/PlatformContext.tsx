@@ -38,6 +38,11 @@ import {
   clearActiveAuthSession,
   computeInitials,
 } from '../data/authService';
+import {
+  apiRequest,
+  subscribeLiveStream,
+  type DbStatsInfo,
+} from '../data/apiClient';
 
 export type AuthModalMode = 'login' | 'register' | 'forgot';
 
@@ -231,6 +236,11 @@ interface PlatformContextValue {
   addActivityLog: (action: string, module: string) => void;
   updateBasinRisk: (basinId: string, riskLevel: RiverBasin['riskLevel']) => void;
   resetDemoData: () => void;
+  backendStatus: 'checking' | 'online' | 'offline';
+  sseConnected: boolean;
+  dbInfo: DbStatsInfo | null;
+  geminiConfigured: boolean;
+  mlModelVersion: string;
 }
 
 const PlatformContext = createContext<PlatformContextValue | null>(null);
@@ -352,6 +362,133 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [pitchModeOpen, setPitchModeOpen] = useState(false);
+  const [backendStatus, setBackendStatus] = useState<'checking' | 'online' | 'offline'>('checking');
+  const [sseConnected, setSseConnected] = useState(false);
+  const [dbInfo, setDbInfo] = useState<DbStatsInfo | null>(null);
+  const [geminiConfigured, setGeminiConfigured] = useState(false);
+  const [mlModelVersion, setMlModelVersion] = useState('NeerNetra-HydroRF-v2.1');
+
+  // Bootstrap real state from Express + SQLite backend & connect real-time SSE stream
+  useEffect(() => {
+    let cancelled = false;
+    interface BootstrapResp {
+      basins?: RiverBasin[];
+      alerts?: FloodAlert[];
+      sosRequests?: SOSRequest[];
+      rescueTeams?: RescueTeam[];
+      meshMessages?: MeshMessage[];
+      communityReports?: CommunityReport[];
+      users?: PlatformUser[];
+      logs?: ActivityLog[];
+      database?: DbStatsInfo;
+      geminiConfigured?: boolean;
+      modelVersion?: string;
+    }
+    apiRequest<BootstrapResp>('/api/v1/bootstrap', { timeoutMs: 4500 }).then((res) => {
+      if (cancelled) return;
+      if (res.ok && res.data) {
+        setBackendStatus('online');
+        if (res.data.database) setDbInfo(res.data.database);
+        setGeminiConfigured(Boolean(res.data.geminiConfigured));
+        if (res.data.modelVersion) setMlModelVersion(res.data.modelVersion);
+        setState((prev) => ({
+          ...prev,
+          basins: res.data!.basins?.length ? res.data!.basins : prev.basins,
+          alerts: res.data!.alerts?.length ? res.data!.alerts : prev.alerts,
+          sosRequests: res.data!.sosRequests?.length ? res.data!.sosRequests : prev.sosRequests,
+          rescueTeams: res.data!.rescueTeams?.length ? res.data!.rescueTeams : prev.rescueTeams,
+          meshMessages: res.data!.meshMessages?.length ? res.data!.meshMessages : prev.meshMessages,
+          communityReports: res.data!.communityReports?.length ? res.data!.communityReports : prev.communityReports,
+          users: res.data!.users?.length ? res.data!.users : prev.users,
+          logs: res.data!.logs?.length ? res.data!.logs : prev.logs,
+        }));
+      } else {
+        setBackendStatus('offline');
+      }
+    });
+
+    const unsub = subscribeLiveStream(
+      (eventType, payload) => {
+        if (cancelled) return;
+        setBackendStatus('online');
+        if (eventType === 'alert_created') {
+          const al = payload as FloodAlert;
+          setState((prev) => ({
+            ...prev,
+            alerts: prev.alerts.some((x) => x.id === al.id) ? prev.alerts : [al, ...prev.alerts],
+          }));
+        } else if (eventType === 'alert_updated') {
+          const al = payload as FloodAlert;
+          setState((prev) => ({
+            ...prev,
+            alerts: prev.alerts.map((x) => (x.id === al.id ? al : x)),
+          }));
+        } else if (eventType === 'sos_created') {
+          const sos = payload as SOSRequest;
+          setState((prev) => ({
+            ...prev,
+            sosRequests: prev.sosRequests.some((x) => x.id === sos.id)
+              ? prev.sosRequests
+              : [sos, ...prev.sosRequests],
+          }));
+        } else if (eventType === 'sos_updated') {
+          const sos = payload as SOSRequest;
+          setState((prev) => ({
+            ...prev,
+            sosRequests: prev.sosRequests.map((x) => (x.id === sos.id ? sos : x)),
+          }));
+        } else if (eventType === 'community_created') {
+          const rpt = payload as CommunityReport;
+          setState((prev) => ({
+            ...prev,
+            communityReports: prev.communityReports.some((x) => x.id === rpt.id)
+              ? prev.communityReports
+              : [rpt, ...prev.communityReports],
+          }));
+        } else if (eventType === 'community_updated') {
+          const rpt = payload as CommunityReport;
+          setState((prev) => ({
+            ...prev,
+            communityReports: prev.communityReports.map((x) => (x.id === rpt.id ? rpt : x)),
+          }));
+        } else if (eventType === 'mesh_packet') {
+          const pkt = payload as MeshMessage;
+          setState((prev) => ({
+            ...prev,
+            meshMessages: prev.meshMessages.some((x) => x.id === pkt.id)
+              ? prev.meshMessages
+              : [pkt, ...prev.meshMessages],
+          }));
+        } else if (eventType === 'basin_updated') {
+          const b = payload as RiverBasin;
+          setState((prev) => ({
+            ...prev,
+            basins: prev.basins.map((x) => (x.id === b.id ? b : x)),
+          }));
+        } else if (eventType === 'team_updated') {
+          const tm = payload as RescueTeam;
+          setState((prev) => ({
+            ...prev,
+            rescueTeams: prev.rescueTeams.map((x) => (x.id === tm.id ? tm : x)),
+          }));
+        } else if (eventType === 'log_added') {
+          const lg = payload as ActivityLog;
+          setState((prev) => ({
+            ...prev,
+            logs: prev.logs.some((x) => x.id === lg.id) ? prev.logs : [lg, ...prev.logs.slice(0, 60)],
+          }));
+        }
+      },
+      (connected) => {
+        if (!cancelled) setSseConnected(connected);
+      }
+    );
+
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, []);
 
   const setAuthSession = useCallback(
     (user: AuthUser, rememberMe = true, logLabel?: string): ModuleId | null => {
@@ -580,6 +717,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           ...prev.logs.slice(0, 30),
         ],
       }));
+      void apiRequest('/api/v1/sos/beacon', {
+        method: 'POST',
+        body: JSON.stringify({ ...req, id }),
+      });
       return created;
     },
     []
@@ -851,6 +992,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ...prev.logs.slice(0, 30),
       ],
     }));
+    void apiRequest('/api/v1/alerts', {
+      method: 'POST',
+      body: JSON.stringify({ ...alert, actor: currentUserRef.current?.name || 'Team CipherNova' }),
+    });
   }, []);
 
   const updateAlertStatus = useCallback((id: string, status: FloodAlert['status']) => {
@@ -869,6 +1014,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ...prev.logs.slice(0, 30),
       ],
     }));
+    void apiRequest(`/api/v1/alerts/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
   }, []);
 
   const addMeshMessage = useCallback((msg: Omit<MeshMessage, 'id' | 'timestamp'>) => {
@@ -877,6 +1026,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       ...prev,
       meshMessages: [{ ...msg, id, timestamp: nowTimeIST() }, ...prev.meshMessages],
     }));
+    void apiRequest('/api/v1/mesh/relay-sync', {
+      method: 'POST',
+      body: JSON.stringify({ packets: [{ ...msg, id, timestamp: nowTimeIST() }] }),
+    });
   }, []);
 
   const syncMeshMessages = useCallback((): number => {
@@ -946,6 +1099,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           ...prev.logs.slice(0, 30),
         ],
       }));
+      void apiRequest('/api/v1/community', {
+        method: 'POST',
+        body: JSON.stringify({ ...report }),
+      });
       return created;
     },
     []
@@ -1237,6 +1394,11 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         addActivityLog,
         updateBasinRisk,
         resetDemoData,
+        backendStatus,
+        sseConnected,
+        dbInfo,
+        geminiConfigured,
+        mlModelVersion,
       }}
     >
       {children}

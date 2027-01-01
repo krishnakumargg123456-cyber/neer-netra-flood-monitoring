@@ -1,4 +1,5 @@
 import type { UserRole } from '../types';
+import { apiRequest, setApiToken } from './apiClient';
 
 export type AuthType = 'local' | 'preview';
 
@@ -518,6 +519,56 @@ export async function registerAccount(input: RegisterInput): Promise<AuthResult<
     };
   }
 
+  // Try real Express + SQLite backend first
+  const apiRes = await apiRequest<{ token: string; user: { id: string; name: string; email: string; role: UserRole; phone?: string; state?: string; district?: string; organization?: string; badgeId?: string; createdAt?: string } }>(
+    '/api/v1/auth/register',
+    {
+      method: 'POST',
+      timeoutMs: 4500,
+      body: JSON.stringify({
+        name: cleanName,
+        email: cleanEmail,
+        password: input.password,
+        role: input.role,
+        state: input.state?.trim() || '',
+        district: input.district?.trim() || '',
+        organization: input.organization?.trim() || '',
+        badgeId: input.badgeId?.trim() || '',
+        phone: input.phone?.trim() || '',
+      }),
+    }
+  );
+  if (apiRes.ok && apiRes.data?.user) {
+    const u = apiRes.data.user;
+    setApiToken(apiRes.data.token, input.rememberMe ?? true);
+    const ts = u.createdAt || nowISO();
+    const authUser: AuthUser = {
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      authType: 'local',
+      phone: u.phone,
+      state: u.state,
+      district: u.district,
+      primaryBasinId: input.primaryBasinId,
+      organization: u.organization,
+      badgeId: u.badgeId,
+      emergencyContact: input.emergencyContact?.trim() || undefined,
+      avatarInitials: computeInitials(u.name),
+      createdAt: ts,
+      lastLoginAt: nowISO(),
+      rememberMe: input.rememberMe ?? true,
+      notificationsOptIn: input.notificationsOptIn ?? true,
+    };
+    clearFailedAttempts();
+    persistActiveAuthSession(authUser, input.rememberMe ?? true);
+    return { ok: true, data: authUser };
+  }
+  if (apiRes.status === 409) {
+    return { ok: false, error: apiRes.error || 'An account with this email already exists.' };
+  }
+
   const salt = generateSaltHex();
   const { hash, algo } = await hashPassword(input.password, salt);
   const timestamp = nowISO();
@@ -570,6 +621,39 @@ export async function authenticateAccount(
   }
   if (!password) {
     return { ok: false, error: 'Please enter your password.' };
+  }
+
+  // Try real Express + SQLite backend login first
+  const apiRes = await apiRequest<{ token: string; user: { id: string; name: string; email: string; role: UserRole; phone?: string; state?: string; district?: string; organization?: string; badgeId?: string; createdAt?: string } }>(
+    '/api/v1/auth/login',
+    {
+      method: 'POST',
+      timeoutMs: 4500,
+      body: JSON.stringify({ email: cleanEmail, password }),
+    }
+  );
+  if (apiRes.ok && apiRes.data?.user) {
+    const u = apiRes.data.user;
+    setApiToken(apiRes.data.token, rememberMe);
+    clearFailedAttempts();
+    const authUser: AuthUser = {
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      authType: 'local',
+      phone: u.phone,
+      state: u.state,
+      district: u.district,
+      organization: u.organization,
+      badgeId: u.badgeId,
+      avatarInitials: computeInitials(u.name),
+      createdAt: u.createdAt || nowISO(),
+      lastLoginAt: nowISO(),
+      rememberMe,
+    };
+    persistActiveAuthSession(authUser, rememberMe);
+    return { ok: true, data: authUser };
   }
 
   const accounts = readAccounts();

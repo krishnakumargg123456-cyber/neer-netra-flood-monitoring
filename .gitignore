@@ -6,3 +6,7 @@ coverage/
 *.log
 .env*
 !.env.example
+server/.session-secret
+server/*.db
+server/*.db-wal
+server/*.db-shm

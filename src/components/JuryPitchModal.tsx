@@ -109,7 +109,7 @@ export const JuryPitchModal: React.FC = () => {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Team CipherNova — NeerNetra Interactive Pitch Deck"
+      aria-label="Team CipherNova — NeerNetra Interactive Overview Deck"
       className="fixed inset-0 z-[2400] bg-[#081511] text-[#FAFAF7] flex flex-col overflow-hidden"
     >
       {/* Subtle Topographic Backdrop */}
@@ -150,7 +150,7 @@ export const JuryPitchModal: React.FC = () => {
           <button
             type="button"
             onClick={() => setPitchModeOpen(false)}
-            aria-label="Close Jury Pitch Mode"
+            aria-label="Close Overview Deck"
             className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer"
           >
             <X className="w-4 h-4" />

@@ -1148,7 +1148,7 @@ export const AnalyticsReportsPage: React.FC = () => {
         </div>
       </section>
 
-      {/* PDF Pitch Deck Impact Benchmarks */}
+      {/* Overview Deck Impact Benchmarks */}
       <section className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
           <div>

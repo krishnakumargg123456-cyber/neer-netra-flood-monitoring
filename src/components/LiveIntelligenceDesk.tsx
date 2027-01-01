@@ -42,7 +42,8 @@ import {
   type LiveSeismicBundle,
   type LiveWeatherBundle,
 } from '../data/liveTelemetryService';
-import { runLiveFloodEnsemble } from '../data/liveFloodModel';
+import { runLiveFloodEnsemble, type LiveEnsembleResult } from '../data/liveFloodModel';
+import { apiRequest } from '../data/apiClient';
 
 interface ActiveLocation {
   id: string;
@@ -82,6 +83,8 @@ export const LiveIntelligenceDesk: React.FC = () => {
   const [wx, setWx] = useState<LiveWeatherBundle | null>(null);
   const [discharge, setDischarge] = useState<LiveDischargeBundle | null>(null);
   const [seismic, setSeismic] = useState<LiveSeismicBundle | null>(null);
+  const [backendForecast, setBackendForecast] = useState<(LiveEnsembleResult & { modelVersion?: string; rfProbabilityPct?: number; logisticProbabilityPct?: number }) | null>(null);
+  const [inferenceEngine, setInferenceEngine] = useState<'backend-ml' | 'browser-fallback'>('browser-fallback');
 
   // What-If Stress Test Sliders on top of real live readings
   const [rainMultiplier, setRainMultiplier] = useState(1.0);
@@ -96,6 +99,27 @@ export const LiveIntelligenceDesk: React.FC = () => {
     setErrorMsg(null);
     setPublishedNote(null);
 
+    // 1. Try Express + SQLite cached proxy first (eliminates CORS & persists history)
+    const proxyRes = await apiRequest<{
+      weather: LiveWeatherBundle | null;
+      discharge: LiveDischargeBundle | null;
+      seismic: LiveSeismicBundle | null;
+    }>(
+      `/api/v1/live/basin-bundle?lat=${loc.lat.toFixed(4)}&lng=${loc.lng.toFixed(4)}${force ? '&force=1' : ''}`,
+      { timeoutMs: 9500 }
+    );
+
+    if (reqId !== reqIdRef.current) return;
+
+    if (proxyRes.ok && proxyRes.data && (proxyRes.data.weather || proxyRes.data.discharge || proxyRes.data.seismic)) {
+      setWx(proxyRes.data.weather);
+      setDischarge(proxyRes.data.discharge);
+      setSeismic(proxyRes.data.seismic);
+      setLoading(false);
+      return;
+    }
+
+    // 2. Fallback to direct browser public APIs if standalone static build
     const [wxRes, disRes, eqRes] = await Promise.allSettled([
       fetchLiveWeatherAndElevation(loc.lat, loc.lng, force),
       fetchLiveRiverDischarge(loc.lat, loc.lng, force),
@@ -156,8 +180,8 @@ export const LiveIntelligenceDesk: React.FC = () => {
     );
   };
 
-  // Run REAL 12-tree Random-Forest + SCS-CN 72h hydrograph ensemble over live fetched API data!
-  const model = useMemo(() => {
+  // Fallback browser model keeps UI instant even before backend responds
+  const browserModel = useMemo(() => {
     const baseHourly = (wx?.hourlyForecast || []).map((h) => ({
       hourIndex: h.hourIndex,
       label: h.label,
@@ -187,6 +211,57 @@ export const LiveIntelligenceDesk: React.FC = () => {
       baseHourly
     );
   }, [wx, discharge, seismic, selectedLoc, rainMultiplier, soilBonusPct, damReleasePct]);
+
+  // Execute REAL trained 25-tree Random Forest + L2 Logistic Regression on Express backend
+  useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      const baseHourly = (wx?.hourlyForecast || []).map((h) => ({
+        hourIndex: h.hourIndex,
+        label: h.label,
+        precipMm: Number((h.precipMm * rainMultiplier).toFixed(2)),
+      }));
+      const nearestQuake = seismic?.events[0] ?? null;
+      apiRequest<{ forecast: LiveEnsembleResult & { modelVersion?: string; rfProbabilityPct?: number; logisticProbabilityPct?: number } }>(
+        '/api/v1/predict/score',
+        {
+          method: 'POST',
+          timeoutMs: 4500,
+          body: JSON.stringify({
+            basinId: selectedLoc.isUserGps ? null : selectedLoc.id,
+            lat: selectedLoc.lat,
+            lng: selectedLoc.lng,
+            rainfall24hMm: (wx?.rainfall24hMm ?? 0) * rainMultiplier,
+            rainfall72hMm: (wx?.rainfall72hMm ?? 0) * rainMultiplier,
+            dischargeSurgeRatio: discharge?.surgeRatio ?? 1.05,
+            soilMoisturePct: Math.min(100, (wx?.soilMoisturePct ?? 45) + soilBonusPct),
+            pressureDrop3hHpa: wx?.pressureDrop3hHpa ?? 0.5,
+            elevationM: wx?.elevationM ?? selectedLoc.fallbackElevationM,
+            slopeDeg: selectedLoc.slopeDeg,
+            nearestQuakeKm: nearestQuake ? nearestQuake.distanceKm : null,
+            maxNearbyQuakeMag: nearestQuake ? nearestQuake.magnitude : 0,
+            damReleaseBonusPct: damReleasePct,
+            hourlyPrecipSeries: baseHourly,
+          }),
+        }
+      ).then((res) => {
+        if (cancelled) return;
+        if (res.ok && res.data?.forecast) {
+          setBackendForecast(res.data.forecast);
+          setInferenceEngine('backend-ml');
+        } else {
+          setBackendForecast(null);
+          setInferenceEngine('browser-fallback');
+        }
+      });
+    }, 180);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [wx, discharge, seismic, selectedLoc, rainMultiplier, soilBonusPct, damReleasePct]);
+
+  const model = backendForecast || browserModel;
 
   const handlePublishLiveAdvisory = () => {
     if (!currentUser) {
@@ -264,14 +339,18 @@ export const LiveIntelligenceDesk: React.FC = () => {
               {loading ? 'Fetching Live Feeds…' : wx ? `${wx.sourceState.toUpperCase()} API TELEMETRY` : 'OFFLINE'}
             </span>
             <span className="text-[#A8D1B5] font-mono">
-              Open-Meteo · GloFAS · Copernicus DEM · USGS
+              {inferenceEngine === 'backend-ml'
+                ? 'BACKEND RF-25 + LogReg · SQLite Cached'
+                : 'Open-Meteo · GloFAS · Copernicus DEM · USGS'}
             </span>
           </div>
           <h2 className="font-display text-2xl sm:text-[26px] font-bold text-white">
             Live Multi-Source Flood Intelligence &amp; ML Ensemble
           </h2>
           <p className="text-xs text-[#C8D9CE]">
-            Fetches real weather, 72h rain, soil moisture, satellite river discharge, elevation &amp; earthquakes — computed live by a 12-tree ensemble + SCS-CN hydrograph model in your browser.
+            {inferenceEngine === 'backend-ml'
+              ? `Real weather, 72h rain, soil saturation, satellite river discharge & seismic feeds scored live by trained ${backendForecast?.modelVersion || 'NeerNetra-HydroRF-v2.1'} (25-tree RF + Logistic Regression) + SCS-CN hydrograph.`
+              : 'Fetches real weather, 72h rain, soil moisture, satellite river discharge, elevation & earthquakes — computed live by the ensemble + SCS-CN hydrograph model.'}
           </p>
         </div>
 

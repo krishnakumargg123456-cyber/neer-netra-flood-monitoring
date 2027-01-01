@@ -32,6 +32,9 @@ import { HeroLiveMapCard } from '../components/HeroLiveMapCard';
 import { CitizenAppShowcase } from '../components/CitizenAppShowcase';
 import { LiveBasinPulse } from '../components/LiveBasinPulse';
 import { LiveIntelligenceDesk } from '../components/LiveIntelligenceDesk';
+import { LiveHazardsTicker } from '../components/LiveHazardsTicker';
+import { AIBriefingCard } from '../components/AIBriefingCard';
+import { MLModelMetricsCard } from '../components/MLModelMetricsCard';
 import { InteractiveFeatureStudio } from '../components/InteractiveFeatureStudio';
 import { LiveCrossTabMeshPanel } from '../components/LiveCrossTabMeshPanel';
 import { ModuleExplorerGrid } from '../components/ModuleExplorerGrid';
@@ -88,6 +91,10 @@ export const HomePage: React.FC = () => {
     setPitchModeOpen,
     currentUser,
     openAuthModal,
+    backendStatus,
+    sseConnected,
+    dbInfo,
+    mlModelVersion,
   } = usePlatform();
   const t = UI_TEXT[language];
 
@@ -244,17 +251,27 @@ export const HomePage: React.FC = () => {
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <span className="inline-flex items-center gap-1.5 text-white font-semibold">
                 <span
-                  className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-[#4ADE80] nn-pulse-beacon' : 'bg-[#F59E0B]'}`}
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    backendStatus === 'online'
+                      ? 'bg-[#4ADE80] nn-pulse-beacon'
+                      : isOnline
+                      ? 'bg-[#38BDF8]'
+                      : 'bg-[#F59E0B]'
+                  }`}
                   aria-hidden="true"
                 />
-                {isOnline ? 'NETWORK ONLINE' : 'OFFLINE CACHE ACTIVE'}
+                {backendStatus === 'online'
+                  ? `API LIVE · ${sseConnected ? 'SSE ON' : 'SYNC'}`
+                  : isOnline
+                  ? 'NETWORK ONLINE'
+                  : 'OFFLINE CACHE ACTIVE'}
               </span>
               <span className="inline-flex items-center gap-1 text-[#A8D1B5] tabular-nums">
                 <Clock className="w-3 h-3" />
                 {liveClock}
               </span>
-              <span className="hidden md:inline text-[#8EA292]">
-                Open-Meteo · GloFAS · RainViewer · USGS
+              <span className="hidden lg:inline text-[#8EA292]">
+                {dbInfo ? `SQLite ${dbInfo.sizeKb}KB` : 'Local Sync'} · {mlModelVersion} · Open-Meteo · GloFAS · NASA EONET
               </span>
             </div>
 
@@ -619,6 +636,11 @@ export const HomePage: React.FC = () => {
             </section>
           </ScrollReveal>
 
+          {/* 3b. Live Stack Runtime + NASA EONET v3 Satellite Hazard Feed */}
+          <ScrollReveal>
+            <LiveHazardsTicker />
+          </ScrollReveal>
+
           {/* 4. Core Capabilities (4 Editorial Photographic Cards) */}
           <ScrollReveal>
             <section className="space-y-5">
@@ -677,9 +699,21 @@ export const HomePage: React.FC = () => {
             </section>
           </ScrollReveal>
 
-          {/* 5. LIVE Multi-Source Flood Intelligence & 12-Tree ML Ensemble */}
+          {/* 5. LIVE Multi-Source Flood Intelligence & Trained ML Ensemble */}
           <ScrollReveal>
             <LiveIntelligenceDesk />
+          </ScrollReveal>
+
+          {/* 5b. Bilingual AI Briefing Advisor + Real Holdout ML Model Validation */}
+          <ScrollReveal>
+            <section className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
+              <div className="xl:col-span-6">
+                <AIBriefingCard />
+              </div>
+              <div className="xl:col-span-6">
+                <MLModelMetricsCard />
+              </div>
+            </section>
           </ScrollReveal>
 
           {/* 6. Monitored River Basins (Batch Live Open-Meteo Sync) */}
@@ -783,8 +817,8 @@ export const HomePage: React.FC = () => {
                   <div className="flex items-center gap-2.5 pt-3 sm:pt-0 sm:px-3">
                     <Cpu className="w-4 h-4 text-[#183D32] dark:text-[#A8D1B5] shrink-0" />
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold text-[#183D32] dark:text-[#EEF2EE] truncate">Live 12-Tree ML</div>
-                      <div className="text-[11px] text-[#525B54] dark:text-[#8EA292] truncate">SCS-CN 72h Hydrograph</div>
+                      <div className="text-xs font-semibold text-[#183D32] dark:text-[#EEF2EE] truncate">Trained 25-Tree RF + LogReg</div>
+                      <div className="text-[11px] text-[#525B54] dark:text-[#8EA292] truncate">86.8% Acc · 0.939 ROC-AUC</div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2.5 pt-3 sm:pt-0 sm:px-3">

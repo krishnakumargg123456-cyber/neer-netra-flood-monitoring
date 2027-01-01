@@ -130,10 +130,10 @@ export const CommandPalette: React.FC = () => {
         },
       })),
       {
-        id: 'act-pitch',
+        id: 'act-deck',
         group: 'Quick Actions',
-        label: 'Open Jury Pitch Mode (9-Slide Interactive Deck)',
-        subtitle: 'Team CipherNova interactive overview deck',
+        label: 'Open Overview Deck (9-Slide Interactive Brief)',
+        subtitle: 'Team CipherNova architecture & system walkthrough',
         icon: Presentation,
         onSelect: () => {
           close();

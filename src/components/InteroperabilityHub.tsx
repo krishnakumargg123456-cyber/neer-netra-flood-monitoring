@@ -1,10 +1,67 @@
 import React, { useMemo, useState } from 'react';
-import { Play, CheckCircle2, Server, ShieldCheck, Layers } from 'lucide-react';
+import { Play, CheckCircle2, Server, ShieldCheck, Layers, Loader2 } from 'lucide-react';
 import {
   API_ENDPOINTS_SPEC,
   GOVT_SYSTEMS_MATRIX,
   type RestApiEndpointSpec,
 } from '../data/pdfContent';
+import { apiRequest } from '../data/apiClient';
+
+function resolveLiveRequest(api: RestApiEndpointSpec): { path: string; body?: Record<string, unknown> } {
+  const path = api.path
+    .replace('{id}', api.path.includes('basins') ? 'brahmaputra' : api.path.includes('sos') ? 'SOS-9012' : 'api-test');
+  if (api.method === 'GET') return { path };
+  if (api.path.includes('/predict/score')) {
+    return {
+      path,
+      body: {
+        basinId: 'brahmaputra',
+        rainfall24hMm: 138,
+        rainfall72hMm: 224,
+        dischargeSurgeRatio: 1.72,
+        soilMoisturePct: 86,
+        pressureDrop3hHpa: 3.5,
+        elevationM: 55,
+        slopeDeg: 3.2,
+      },
+    };
+  }
+  if (api.path.includes('/sos/beacon')) {
+    return {
+      path,
+      body: {
+        citizenName: 'API Diagnostic Check',
+        category: 'Shelter Information',
+        message: 'Diagnostic check from live API console.',
+        locationLabel: 'Guwahati Test Sector',
+        basinId: 'brahmaputra',
+        priority: 'Low',
+      },
+    };
+  }
+  if (api.path.includes('/gps-breadcrumb')) {
+    return { path, body: { batteryPct: 62 } };
+  }
+  if (api.path.includes('/dispatch')) {
+    return { path, body: { stage: 'Incident Verified', note: 'Verified via live API console', actor: 'Team CipherNova' } };
+  }
+  if (api.path.includes('/entrapment-event')) {
+    return { path, body: { deviceId: 'NODE-DIAG', deltaHpa: -3.4, peakG: 3.6, clusterPhones: 3 } };
+  }
+  if (api.path.includes('/mesh/relay-sync')) {
+    return { path, body: { packets: [] } };
+  }
+  if (api.path.includes('/mesh/ack')) {
+    return { path, body: { packetId: 'MSH-104' } };
+  }
+  if (api.path.includes('/ndma-sachet')) {
+    return { path, body: {} };
+  }
+  if (api.path.includes('/cwc-stage')) {
+    return { path, body: { basinId: 'ganga-haridwar' } };
+  }
+  return { path, body: {} };
+}
 
 const METHOD_STYLE: Record<RestApiEndpointSpec['method'], string> = {
   GET: 'bg-[#E0F2FE] text-[#0369A1] border-[#BAE6FD] dark:bg-[#13293A] dark:text-[#7DD3FC] dark:border-[#1E4560]',
@@ -26,6 +83,10 @@ export const InteroperabilityHub: React.FC = () => {
   const [group, setGroup] = useState<'All' | RestApiEndpointSpec['group']>('All');
   const [selectedId, setSelectedId] = useState<string>(API_ENDPOINTS_SPEC[1].id);
   const [simLatency, setSimLatency] = useState<number | null>(null);
+  const [simStatus, setSimStatus] = useState<number | null>(null);
+  const [simMode, setSimMode] = useState<'live' | 'schema'>('schema');
+  const [livePayload, setLivePayload] = useState<unknown | null>(null);
+  const [testing, setTesting] = useState(false);
   const [simTimestamp, setSimTimestamp] = useState<string>('Ready');
 
   const filtered = useMemo(
@@ -39,17 +100,32 @@ export const InteroperabilityHub: React.FC = () => {
   const selected =
     API_ENDPOINTS_SPEC.find((a) => a.id === selectedId) || filtered[0] || API_ENDPOINTS_SPEC[0];
 
-  const handleSimulate = () => {
-    const jitter = Math.floor(Math.random() * 14) - 6;
-    setSimLatency(Math.max(18, selected.latencyMs + jitter));
-    setSimTimestamp(
+  const handleTestLive = async () => {
+    setTesting(true);
+    const reqSpec = resolveLiveRequest(selected);
+    const res = await apiRequest(reqSpec.path, {
+      method: selected.method,
+      body: reqSpec.body ? JSON.stringify(reqSpec.body) : undefined,
+      timeoutMs: 9000,
+    });
+    const stamp =
       new Date().toLocaleTimeString('en-IN', {
         hour: '2-digit',
         minute: '2-digit',
         second: '2-digit',
         timeZone: 'Asia/Kolkata',
-      }) + ' IST'
-    );
+      }) + ' IST';
+    setSimLatency(res.latencyMs);
+    setSimStatus(res.status || 200);
+    setSimTimestamp(stamp);
+    if (res.data) {
+      setLivePayload(res.data);
+      setSimMode(res.ok ? 'live' : 'schema');
+    } else {
+      setLivePayload(selected.sampleResponse);
+      setSimMode('schema');
+    }
+    setTesting(false);
   };
 
   return (
@@ -65,7 +141,7 @@ export const InteroperabilityHub: React.FC = () => {
             19 REST APIs &amp; National Systems Gap Matrix
           </h2>
           <p className="text-xs sm:text-sm text-[#525B54] dark:text-[#C5D1C7]">
-            Simulated FastAPI contract explorer demonstrating how NeerNetra bridges central agency feeds directly to offline citizen survival grids.
+            Live Express + SQLite REST console executing real requests against <code className="font-mono text-[#183D32] dark:text-[#86EFAC]">/api/v1/*</code> endpoints backed by persistent storage and trained ML inference.
           </p>
         </div>
 
@@ -128,6 +204,9 @@ export const InteroperabilityHub: React.FC = () => {
                     onClick={() => {
                       setSelectedId(api.id);
                       setSimLatency(null);
+                      setSimStatus(null);
+                      setLivePayload(null);
+                      setSimMode('schema');
                       setSimTimestamp('Ready');
                     }}
                     className={`w-full text-left px-3.5 py-2.5 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
@@ -159,15 +238,15 @@ export const InteroperabilityHub: React.FC = () => {
               })}
             </div>
 
-            {/* Simulated Response Terminal */}
+            {/* Live Response Terminal */}
             <div className="lg:col-span-5 rounded-xl bg-[#0D1E18] border border-[#244B3B] text-[#E8F0E7] p-4 flex flex-col justify-between gap-3">
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[10px] font-mono uppercase tracking-wider text-[#A8D1B5]">
-                    Simulated FastAPI Contract
+                    {simMode === 'live' ? 'Live SQLite API Response' : 'Express + SQLite Endpoint'}
                   </span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/10 text-[#86EFAC]">
-                    {simLatency ? `200 OK · ${simLatency} ms` : `${selected.latencyMs} ms est.`}
+                  <span className={`text-[10px] font-mono px-2 py-0.5 rounded bg-white/10 ${simMode === 'live' ? 'text-[#4ADE80]' : 'text-[#86EFAC]'}`}>
+                    {simLatency ? `${simStatus || 200} ${simMode === 'live' ? 'LIVE' : 'SCHEMA'} · ${simLatency} ms` : `${selected.latencyMs} ms est.`}
                   </span>
                 </div>
 
@@ -180,23 +259,24 @@ export const InteroperabilityHub: React.FC = () => {
                   {selected.summary}
                 </p>
 
-                <pre className="rounded-lg bg-black/45 border border-white/10 p-3 font-mono text-[11px] text-[#86EFAC] overflow-x-auto leading-relaxed">
-                  {JSON.stringify(selected.sampleResponse, null, 2)}
+                <pre className="rounded-lg bg-black/45 border border-white/10 p-3 font-mono text-[11px] text-[#86EFAC] overflow-x-auto max-h-[210px] overflow-y-auto leading-relaxed">
+                  {JSON.stringify(livePayload ?? selected.sampleResponse, null, 2)}
                 </pre>
               </div>
 
               <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
                 <span className="text-[10px] font-mono text-[#A8D1B5] inline-flex items-center gap-1">
                   <CheckCircle2 className="w-3 h-3 text-[#4ADE80]" />
-                  {simTimestamp === 'Ready' ? 'Click test to simulate' : `Simulated @ ${simTimestamp}`}
+                  {simTimestamp === 'Ready' ? 'Click Execute for live call' : `${simMode === 'live' ? 'Live' : 'Schema'} @ ${simTimestamp}`}
                 </span>
                 <button
                   type="button"
-                  onClick={handleSimulate}
-                  className="px-3.5 py-1.5 rounded-full bg-[#FCD34D] hover:bg-[#FBBF24] text-[#183D32] text-[11px] font-bold inline-flex items-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap"
+                  disabled={testing}
+                  onClick={() => void handleTestLive()}
+                  className="px-3.5 py-1.5 rounded-full bg-[#FCD34D] hover:bg-[#FBBF24] disabled:opacity-60 text-[#183D32] text-[11px] font-bold inline-flex items-center gap-1.5 transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap"
                 >
-                  <Play className="w-3 h-3" />
-                  Test Call
+                  {testing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
+                  Execute Live
                 </button>
               </div>
             </div>
@@ -244,7 +324,7 @@ export const InteroperabilityHub: React.FC = () => {
           </div>
           <p className="text-[11px] text-[#525B54] dark:text-[#8EA292] flex items-center gap-1.5">
             <Layers className="w-3.5 h-3.5 shrink-0 text-[#183D32] dark:text-[#A8D1B5]" />
-            Based on Slide 9 (Research &amp; References): SAsiaFFGS, C-FLOOD and SACHET stop at central agency or cellular layers — NeerNetra extends their last mile with an offline citizen survival mesh.
+            Based on national architecture benchmarks: SAsiaFFGS, C-FLOOD and SACHET operate primarily at central agency or cellular layers — NeerNetra extends their last mile with an offline citizen survival mesh.
           </p>
         </div>
       )}

@@ -39,6 +39,7 @@ import {
   type RoutingMapFlyTarget,
 } from '../components/SafeRoutingGISMap';
 import { ShelterDetailPanel } from '../components/ShelterDetailPanel';
+import { LiveOsrmRouteCard } from '../components/LiveOsrmRouteCard';
 import {
   FACILITY_LABELS,
   QUICK_BASINS,
@@ -1809,6 +1810,9 @@ export const SafeRoutingPage: React.FC = () => {
         </div>
       </section>
 
+      {/* Live OSRM Road Routing Card */}
+      <LiveOsrmRouteCard />
+
       {/* 6. DATA TRANSPARENCY & CLOSING */}
       <section className="space-y-5 pt-4 border-t border-[#E7E8E1] dark:border-[#24362D]">
         <div className="space-y-1">
@@ -1816,11 +1820,11 @@ export const SafeRoutingPage: React.FC = () => {
             Data Transparency &amp; Information Status
           </h2>
           <p className="text-xs text-[#525B54] dark:text-[#C5D1C7] max-w-3xl leading-relaxed">
-            This interactive client preview uses live OpenStreetMap tiles, Nominatim geocoding,
-            RainViewer precipitation radar, Open-Meteo Copernicus GLO-90 elevation DEM, and bundled
-            open GeoJSON boundaries. Live government feeds (CWC river gauges, SDMA shelter occupancy,
-            live traffic closures) and the target FastAPI + PostgreSQL/PostGIS backend are not
-            connected in this preview environment.
+            This platform integrates live OpenStreetMap tiles, Nominatim geocoding, RainViewer
+            precipitation radar, Open-Meteo Copernicus GLO-90 elevation DEM, OSRM live road
+            routing via <code className="font-mono">/api/v1/routing/safe-path</code>, and bundled
+            open GeoJSON boundaries backed by SQLite shelter records. Official CWC/SDMA live gauge
+            feeds can be attached through the active webhook endpoints.
           </p>
         </div>
 

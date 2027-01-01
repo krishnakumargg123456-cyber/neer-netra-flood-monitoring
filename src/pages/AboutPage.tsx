@@ -103,11 +103,11 @@ export const AboutPage: React.FC = () => {
               <div className="text-sm font-semibold text-white mt-0.5">{HACKATHON_META.problemStatement}</div>
             </div>
             <div className="rounded-xl bg-black/40 border border-white/18 backdrop-blur-xs px-3.5 py-2.5">
-              <div className="text-[9.5px] uppercase tracking-wider text-[#A8D1B5] font-bold">Hackathon Theme</div>
+              <div className="text-[9.5px] uppercase tracking-wider text-[#A8D1B5] font-bold">Focus Domain</div>
               <div className="text-sm font-semibold text-white mt-0.5">{HACKATHON_META.hackathonTheme}</div>
             </div>
             <div className="rounded-xl bg-black/40 border border-white/18 backdrop-blur-xs px-3.5 py-2.5">
-              <div className="text-[9.5px] uppercase tracking-wider text-[#A8D1B5] font-bold">PS Category</div>
+              <div className="text-[9.5px] uppercase tracking-wider text-[#A8D1B5] font-bold">Platform Type</div>
               <div className="text-sm font-semibold text-white mt-0.5">{HACKATHON_META.psCategory}</div>
             </div>
             <div className="rounded-xl bg-black/40 border border-white/18 backdrop-blur-xs px-3.5 py-2.5">

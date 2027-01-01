@@ -202,7 +202,7 @@ export const SHOWCASE_KPIS = [
   { value: '7 Hops', label: 'BLE Mesh Relay TTL', sub: 'AES encrypted multi-hop' },
   { value: '5 sec', label: 'GPS Breadcrumb Sync', sub: 'Live victim tracking' },
   { value: '<5%', label: 'Battery Overhead', sub: '24/7 Doze bypass ready' },
-  { value: '96.4%', label: 'Random Forest Acc.', sub: 'Prototype classification' },
+  { value: '86.8%', label: 'RF + LogReg Holdout', sub: '0.939 ROC-AUC · 91.6% Recall' },
 ] as const;
 
 export const PROBLEM_SOLUTIONS: ProblemSolutionItem[] = [
@@ -1010,7 +1010,7 @@ export const API_ENDPOINTS_SPEC: RestApiEndpointSpec[] = [
     summary: 'Return IMD Day-1 calibration accuracy (~85%) & FAR bounds (0.31–0.34).',
     consumer: 'IMD Audit',
     latencyMs: 29,
-    sampleResponse: { day1_accuracy_pct: 85.2, far_range: [0.31, 0.34], rf_validation_acc_pct: 96.4 },
+    sampleResponse: { day1_accuracy_pct: 85.2, far_range: [0.31, 0.34], ensemble_holdout_acc_pct: 86.81, roc_auc: 0.939 },
   },
   {
     id: 'api-6',
@@ -1159,7 +1159,7 @@ export const CITIZEN_APP_METRICS = {
   deviceLabel: 'Vivo V2437 · Bhartia, UP',
   safeRiskPct: 4.8,
   criticalRiskPct: 88.9,
-  rfAccuracyPct: 96.4,
+  rfAccuracyPct: 86.8,
   precipitationMm: '0.0 mm',
   liveSensorsLabel: '40 Live',
   offlineTileCount: '1,200+',
