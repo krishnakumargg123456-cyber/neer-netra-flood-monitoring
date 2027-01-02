@@ -84,40 +84,40 @@ export const LiveHazardsTicker: React.FC = () => {
   return (
     <section
       aria-label="Live Satellite Feeds and Platform Status"
-      className="rounded-xl bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#23332B] overflow-hidden"
+      className="rounded-lg bg-white dark:bg-[#141E19] border border-[#DFDDD4] dark:border-[#23332B] overflow-hidden nn-elevated"
     >
-      <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[#E7E7E0] dark:divide-[#23332B]">
+      <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[#E6E4DC] dark:divide-[#23332B]">
         {/* Left: Clean Live Provider Status */}
-        <div className="lg:col-span-5 p-4 sm:p-5 flex flex-col justify-between gap-3 bg-[#F6F6F2] dark:bg-[#0E1512]">
+        <div className="lg:col-span-5 p-4 sm:p-5 flex flex-col justify-between gap-3 bg-[#ECE9E0]/55 dark:bg-[#0E1512]">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-mono font-semibold uppercase tracking-[0.14em] text-[#525B54] dark:text-[#9CB0A1] inline-flex items-center gap-1.5">
-              <Radio className="w-3.5 h-3.5 text-[#16A34A]" />
-              Live Data &amp; Engine Status
+            <span className="text-[10px] font-mono font-medium uppercase tracking-[0.14em] text-[#4E5850] dark:text-[#9CB0A1] inline-flex items-center gap-1.5">
+              <Radio className="w-3.5 h-3.5 text-[#175132] dark:text-[#5EC98E]" />
+              Live Engine Status
             </span>
-            <span className="px-2.5 py-0.5 rounded-full text-[9.5px] font-mono font-bold inline-flex items-center gap-1.5 bg-[#DCFCE7] text-[#166534] dark:bg-[#143022] dark:text-[#86EFAC]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A]" />
-              {backendStatus === 'online' ? 'API + SQLite LIVE' : 'LIVE FEEDS ACTIVE'}
+            <span className="px-2 py-0.5 rounded-sm text-[9.5px] font-mono font-semibold inline-flex items-center gap-1.5 bg-[#E4EDE6] text-[#175132] dark:bg-[#143022] dark:text-[#7ED4A3]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#175132] dark:bg-[#5EC98E]" />
+              {backendStatus === 'online' ? 'API + SQLITE' : 'LIVE FEEDS'}
             </span>
           </div>
 
           <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-lg bg-white dark:bg-[#131F19] border border-[#E7E8E1] dark:border-[#24362D] px-2.5 py-2">
-              <div className="text-[9.5px] text-[#667068] dark:text-[#8EA292]">ML Model</div>
-              <div className="text-[11.5px] font-mono font-bold text-[#183D32] dark:text-[#EEF2EE] truncate">
+            <div className="rounded-md bg-white dark:bg-[#131F19] border border-[#DFDDD4] dark:border-[#24362D] px-2.5 py-2">
+              <div className="text-[9.5px] font-mono uppercase tracking-wider text-[#667068] dark:text-[#8EA292]">Model</div>
+              <div className="text-[11.5px] font-mono font-semibold text-[#13342A] dark:text-[#EEF2EE] truncate">
                 25-Tree RF
               </div>
             </div>
-            <div className="rounded-lg bg-white dark:bg-[#131F19] border border-[#E7E8E1] dark:border-[#24362D] px-2.5 py-2">
-              <div className="text-[9.5px] text-[#667068] dark:text-[#8EA292]">Telemetry</div>
-              <div className="text-[11.5px] font-mono font-bold text-[#183D32] dark:text-[#EEF2EE] inline-flex items-center gap-1 truncate">
-                <CheckCircle2 className="w-3 h-3 text-[#16A34A] shrink-0" />
-                {sseConnected ? 'SSE Live' : '4 APIs Live'}
+            <div className="rounded-md bg-white dark:bg-[#131F19] border border-[#DFDDD4] dark:border-[#24362D] px-2.5 py-2">
+              <div className="text-[9.5px] font-mono uppercase tracking-wider text-[#667068] dark:text-[#8EA292]">Stream</div>
+              <div className="text-[11.5px] font-mono font-semibold text-[#13342A] dark:text-[#EEF2EE] inline-flex items-center gap-1 truncate">
+                <CheckCircle2 className="w-3 h-3 text-[#175132] dark:text-[#5EC98E] shrink-0" />
+                {sseConnected ? 'SSE Live' : '4 APIs'}
               </div>
             </div>
-            <div className="rounded-lg bg-white dark:bg-[#131F19] border border-[#E7E8E1] dark:border-[#24362D] px-2.5 py-2">
-              <div className="text-[9.5px] text-[#667068] dark:text-[#8EA292]">Storage</div>
-              <div className="text-[11.5px] font-mono font-bold text-[#183D32] dark:text-[#EEF2EE] truncate">
-                {dbInfo ? `SQLite ${dbInfo.sizeKb}KB` : geminiConfigured ? 'Gemini Live' : 'Edge Cache'}
+            <div className="rounded-md bg-white dark:bg-[#131F19] border border-[#DFDDD4] dark:border-[#24362D] px-2.5 py-2">
+              <div className="text-[9.5px] font-mono uppercase tracking-wider text-[#667068] dark:text-[#8EA292]">Store</div>
+              <div className="text-[11.5px] font-mono font-semibold text-[#13342A] dark:text-[#EEF2EE] truncate">
+                {dbInfo ? `${dbInfo.sizeKb} KB` : geminiConfigured ? 'Gemini' : 'Cache'}
               </div>
             </div>
           </div>

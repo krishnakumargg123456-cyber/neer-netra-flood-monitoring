@@ -372,21 +372,21 @@ export const MODULE_INTEGRATION_LINKS: {
 ];
 
 export const TIMELINE_STATUS_STYLES: Record<MonitorTimelineStatus, string> = {
-  DEMO: 'text-[#525B54] dark:text-[#C5D1C7]',
-  AVAILABLE: 'text-[#166534] dark:text-[#86EFAC]',
-  RESTRICTED: 'text-[#B45309] dark:text-[#FCD34D]',
-  'PENDING INTEGRATION': 'text-[#183D32] dark:text-[#A8B9A0]',
-  UNAVAILABLE: 'text-[#B91C1C] dark:text-[#FCA5A5]',
-  'SERVER ACKNOWLEDGED': 'text-[#15803D] dark:text-[#86EFAC]',
+  DEMO: 'text-[#59615C] dark:text-[#BCC8BF]',
+  AVAILABLE: 'text-[#175132] dark:text-[#8AD3A5]',
+  RESTRICTED: 'text-[#7D5312] dark:text-[#DFC07A]',
+  'PENDING INTEGRATION': 'text-[#13342A] dark:text-[#A8D1B5]',
+  UNAVAILABLE: 'text-[#A62828] dark:text-[#F0AAAA]',
+  'SERVER ACKNOWLEDGED': 'text-[#175132] dark:text-[#8AD3A5]',
 };
 
 export const QUEUE_STATUS_STYLES: Record<QueueItemStatus, string> = {
-  'LOCAL ONLY': 'text-[#525B54] dark:text-[#C5D1C7]',
-  QUEUED: 'text-[#B45309] dark:text-[#FCD34D]',
-  SYNCING: 'text-[#183D32] dark:text-[#A8B9A0]',
-  'SERVER ACKNOWLEDGED': 'text-[#15803D] dark:text-[#86EFAC]',
-  'SYNC FAILED': 'text-[#B91C1C] dark:text-[#FCA5A5]',
-  DEMO: 'text-[#525B54] dark:text-[#A8B9A0]',
+  'LOCAL ONLY': 'text-[#59615C] dark:text-[#BCC8BF]',
+  QUEUED: 'text-[#7D5312] dark:text-[#DFC07A]',
+  SYNCING: 'text-[#13342A] dark:text-[#A8D1B5]',
+  'SERVER ACKNOWLEDGED': 'text-[#175132] dark:text-[#8AD3A5]',
+  'SYNC FAILED': 'text-[#A62828] dark:text-[#F0AAAA]',
+  DEMO: 'text-[#59615C] dark:text-[#9AA99E]',
 };
 
 export function formatISTNow(): string {

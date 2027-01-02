@@ -511,15 +511,7 @@ export async function registerAccount(input: RegisterInput): Promise<AuthResult<
     return { ok: false, error: 'Enter a valid 10-digit emergency contact number or leave it blank.' };
   }
 
-  const accounts = readAccounts();
-  if (accounts.some((acc) => acc.email.toLowerCase() === cleanEmail)) {
-    return {
-      ok: false,
-      error: 'An account with this email already exists on this browser. Please sign in instead.',
-    };
-  }
-
-  // Try real Express + SQLite backend first
+  // Try real Express + SQLite backend first so SQLite is the source of truth when online
   const apiRes = await apiRequest<{ token: string; user: { id: string; name: string; email: string; role: UserRole; phone?: string; state?: string; district?: string; organization?: string; badgeId?: string; createdAt?: string } }>(
     '/api/v1/auth/register',
     {
@@ -565,8 +557,20 @@ export async function registerAccount(input: RegisterInput): Promise<AuthResult<
     persistActiveAuthSession(authUser, input.rememberMe ?? true);
     return { ok: true, data: authUser };
   }
-  if (apiRes.status === 409) {
-    return { ok: false, error: apiRes.error || 'An account with this email already exists.' };
+  if (apiRes.status > 0) {
+    return {
+      ok: false,
+      error: apiRes.error || 'Could not create account. Please review your details and try again.',
+    };
+  }
+
+  // Offline fallback (backend unreachable: status === 0)
+  const accounts = readAccounts();
+  if (accounts.some((acc) => acc.email.toLowerCase() === cleanEmail)) {
+    return {
+      ok: false,
+      error: 'An account with this email already exists on this browser. Please sign in instead.',
+    };
   }
 
   const salt = generateSaltHex();
@@ -655,6 +659,24 @@ export async function authenticateAccount(
     persistActiveAuthSession(authUser, rememberMe);
     return { ok: true, data: authUser };
   }
+  if (apiRes.status === 401) {
+    const attempt = recordFailedAttempt();
+    const remaining = Math.max(0, MAX_FAILED_ATTEMPTS - attempt.failedCount);
+    return {
+      ok: false,
+      error: attempt.locked
+        ? `Invalid credentials. Sign-in paused for ${attempt.secondsRemaining}s.`
+        : `${apiRes.error || 'Invalid email or password.'} ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.`,
+    };
+  }
+  if (apiRes.status > 0) {
+    return {
+      ok: false,
+      error: apiRes.error || 'Sign-in failed. Please try again.',
+    };
+  }
+
+  // Offline fallback (backend unreachable: status === 0)
 
   const accounts = readAccounts();
   const idx = accounts.findIndex((acc) => acc.email.toLowerCase() === cleanEmail);

@@ -431,6 +431,20 @@ export async function fetchBatchBasinsWeather(basins) {
   return payload;
 }
 
+export async function reverseGeocodeLocation(lat, lng) {
+  const key = `rev:${lat.toFixed(3)}:${lng.toFixed(3)}`;
+  const hit = readApiCache(key);
+  if (hit) return hit;
+
+  const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(5)}&lon=${lng.toFixed(5)}&zoom=14&addressdetails=1`;
+  const data = await fetchJson(url);
+  if (data && !data.error) {
+    writeApiCache(key, data, 60 * 60 * 1000);
+    return data;
+  }
+  return null;
+}
+
 /**
  * Real road-network evacuation routing via OSRM public router
  */
@@ -495,12 +509,20 @@ export async function searchLocationsIndia(query) {
 
   const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=in&limit=6&addressdetails=1&q=${encodeURIComponent(q)}`;
   const raw = await fetchJson(url);
-  const results = (raw || []).map((r) => ({
+    const results = (raw || []).map((r) => ({
+    place_id: r.place_id,
+    display_name: r.display_name,
     label: r.display_name,
+    name: r.name || r.address?.city || r.address?.town || r.address?.county || q,
     shortName: r.name || r.address?.city || r.address?.town || r.address?.county || q,
+    type: r.type,
+    addresstype: r.addresstype,
+    boundingbox: r.boundingbox,
     state: r.address?.state || '',
     district: r.address?.state_district || r.address?.county || '',
-    lat: Number(r.lat),
+    address: r.address || {},
+    lat: String(r.lat),
+    lon: String(r.lon),
     lng: Number(r.lon),
   }));
   writeApiCache(key, results, 60 * 60 * 1000);

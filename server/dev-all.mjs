@@ -3,14 +3,14 @@
  * Zero-dependency dual dev runner: launches Express API (:8787) + Vite dev server (:3000) together.
  */
 import { spawn } from 'node:child_process';
+import path from 'node:path';
 
-const isWin = process.platform === 'win32';
 const procs = [];
 
-function start(name, cmd, args) {
+function start(name, cmd, args, useShell = false) {
   const child = spawn(cmd, args, {
     stdio: 'inherit',
-    shell: isWin,
+    shell: useShell,
     env: process.env,
   });
   child.on('exit', (code) => {
@@ -21,8 +21,9 @@ function start(name, cmd, args) {
   procs.push(child);
 }
 
+// Spawn Node directly without shell so paths with spaces (e.g. "C:\Program Files\nodejs\node.exe") never break
 start('API', process.execPath, ['server/index.mjs']);
-start('VITE', isWin ? 'npm.cmd' : 'npm', ['run', 'dev']);
+start('VITE', process.execPath, [path.join('node_modules', 'vite', 'bin', 'vite.js'), '--port=3000', '--host=0.0.0.0']);
 
 function shutdown() {
   for (const p of procs) {

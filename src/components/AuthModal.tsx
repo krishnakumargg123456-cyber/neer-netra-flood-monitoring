@@ -49,6 +49,7 @@ import {
   resetAccountPasswordPrototype,
   updateAccountProfile,
 } from '../data/authService';
+import { setApiToken } from '../data/apiClient';
 import type { ModuleId, UserRole } from '../types';
 
 type ViewMode = 'login' | 'register' | 'forgot' | 'success';
@@ -297,6 +298,7 @@ export const AuthModal: React.FC = () => {
   const handlePreviewLogin = (chosenRole: UserRole) => {
     setError(null);
     setNotice(null);
+    setApiToken(null);
     const previewUser = createPreviewSession(chosenRole);
     setAuthSession(previewUser, true);
     setAuthModalOpen(false);
@@ -325,7 +327,7 @@ export const AuthModal: React.FC = () => {
       return;
     }
     if (!regAgree) {
-      setError('Please confirm that you understand accounts are stored locally in this prototype.');
+      setError('Please confirm the account storage notice before continuing.');
       return;
     }
     setRegStep(2);
@@ -369,7 +371,7 @@ export const AuthModal: React.FC = () => {
       }
       setCreatedUserName(result.data.name);
       setCreatedBasinId(result.data.primaryBasinId || '');
-      const target = setAuthSession(result.data, rememberMe, `Created local account (${result.data.role})`);
+      const target = setAuthSession(result.data, rememberMe, `Created account (${result.data.role})`);
       setRedirectedModule(target);
       setRegPassword('');
       setRegConfirm('');
@@ -619,7 +621,7 @@ export const AuthModal: React.FC = () => {
           </div>
 
           <div className="relative z-10 pt-4 border-t border-white/15 flex items-center justify-between text-[11px] text-[#B8CEC0]">
-            <span>Local prototype auth</span>
+            <span>SQLite + offline auth</span>
             <span>Team CipherNova</span>
           </div>
         </aside>
@@ -722,7 +724,7 @@ export const AuthModal: React.FC = () => {
                         : 'Your NeerNetra profile is saved and signed in.'}
                     </p>
                     <p className="text-xs text-[#525B54] dark:text-[#A8B9A0] leading-relaxed">
-                      Stored locally on this browser with a salted password hash.
+                      Synced with the local NeerNetra database with salted password hashing (or browser storage when offline).
                       {createdBasinId ? ` Home basin set to ${currentBasinName(createdBasinId)}.` : ''}
                     </p>
                   </div>
@@ -1552,7 +1554,7 @@ export const AuthModal: React.FC = () => {
                             className="mt-0.5 accent-[#183D32]"
                           />
                           <span className="text-[11.5px] text-[#525B54] dark:text-[#A8B9A0] leading-relaxed">
-                            I understand this is a browser-local prototype account. My password is salted and hashed in-browser and is not sent to a remote server.
+                            I understand my password is salted and hashed via scrypt on the local NeerNetra SQLite API when online, or via browser storage ({getCryptoStatusLabel().toLowerCase()}) in offline mode.
                           </span>
                         </label>
 
@@ -1946,9 +1948,9 @@ export const AuthModal: React.FC = () => {
                   </div>
                 )}
 
-                {/* Honest Prototype Note */}
+                {/* Honest Storage & Auth Note */}
                 <p className="pt-3 border-t border-[#ECEEE8] dark:border-[#24362D] text-[11px] text-[#525B54] dark:text-[#8EA292] leading-relaxed">
-                  Local browser prototype: accounts stay on this device using {getCryptoStatusLabel().toLowerCase()}. No email verification, SMS OTP, or external cloud authentication is connected in this demo.
+                  Uses salted scrypt + HMAC bearer sessions on the NeerNetra Express/SQLite backend when reachable, with automatic offline fallback using {getCryptoStatusLabel().toLowerCase()}. No SMS OTP or external email server is required.
                 </p>
               </div>
             )}

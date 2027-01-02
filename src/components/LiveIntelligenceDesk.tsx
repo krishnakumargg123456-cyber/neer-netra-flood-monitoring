@@ -214,7 +214,7 @@ export const LiveIntelligenceDesk: React.FC = () => {
       },
       baseHourly
     );
-  }, [wx, discharge, seismic, selectedLoc, rainMultiplier, soilBonusPct, damReleasePct, backendStatus]);
+  }, [wx, discharge, seismic, selectedLoc, rainMultiplier, soilBonusPct, damReleasePct]);
 
   // Execute REAL trained 25-tree Random Forest + L2 Logistic Regression on Express backend when connected
   useEffect(() => {
@@ -333,6 +333,21 @@ export const LiveIntelligenceDesk: React.FC = () => {
     a.click();
     URL.revokeObjectURL(url);
     setPublishedNote('Exported live forecast telemetry as JSON.');
+  };
+
+  const handleExportCsv = () => {
+    const lines = ['hour,label,rain_mm_hr,runoff_mm,flood_prob_pct'];
+    for (const pt of model.hourlyCurve) {
+      lines.push(`${pt.hour},"${pt.label}",${pt.precipMm},${pt.runoffMm},${pt.floodProbPct}`);
+    }
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `neernetra-72h-hydrograph-${selectedLoc.id}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setPublishedNote('Exported 72-hour hydrograph curve as CSV.');
   };
 
   const isStressModified = rainMultiplier !== 1 || soilBonusPct !== 0 || damReleasePct !== 0;
@@ -519,11 +534,19 @@ export const LiveIntelligenceDesk: React.FC = () => {
             )}
             <button
               type="button"
+              onClick={handleExportCsv}
+              className="px-3 py-1.5 rounded-md border border-[#DEDED7] dark:border-[#2A3C33] text-xs font-medium text-[#1C201D] dark:text-[#DCE5DD] hover:bg-[#F6F6F2] dark:hover:bg-[#1D2B24] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              72h CSV
+            </button>
+            <button
+              type="button"
               onClick={handleExportJson}
               className="px-3 py-1.5 rounded-md border border-[#DEDED7] dark:border-[#2A3C33] text-xs font-medium text-[#1C201D] dark:text-[#DCE5DD] hover:bg-[#F6F6F2] dark:hover:bg-[#1D2B24] inline-flex items-center gap-1 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              Export JSON
+              JSON
             </button>
             <button
               type="button"
@@ -636,7 +659,7 @@ export const LiveIntelligenceDesk: React.FC = () => {
               </div>
 
               {/* Right: Live 72-Hour Composed Hydrograph Chart */}
-              <div className="lg:col-span-8 rounded-2xl bg-[#FAFAF7] dark:bg-[#0F1914] border border-[#E7E8E1] dark:border-[#24362D] p-4 sm:p-5 flex flex-col justify-between gap-3">
+              <div className="lg:col-span-8 rounded-xl bg-[#F6F6F2] dark:bg-[#0E1512] border border-[#E2E2DC] dark:border-[#23332B] p-4 sm:p-5 flex flex-col justify-between gap-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-bold text-[#183D32] dark:text-[#EEF2EE]">
@@ -785,16 +808,16 @@ export const LiveIntelligenceDesk: React.FC = () => {
                 {(showAllTrees ? model.trees : model.trees.slice(0, 6)).map((tr) => {
                   const badgeCls =
                     tr.verdict === 'Critical'
-                      ? 'bg-[#FEE2E2] text-[#991B1B] dark:bg-[#3A1919] dark:text-[#FCA5A5]'
+                      ? 'bg-[#FBF2F2] text-[#962222] dark:bg-[#2F1919] dark:text-[#F0AAAA]'
                       : tr.verdict === 'High'
-                      ? 'bg-[#FEF3C7] text-[#92400E] dark:bg-[#362912] dark:text-[#FCD34D]'
+                      ? 'bg-[#F8F1E1] text-[#7D5312] dark:bg-[#2C2311] dark:text-[#DFC07A]'
                       : tr.verdict === 'Moderate'
-                      ? 'bg-[#E0F2FE] text-[#0369A1] dark:bg-[#13293A] dark:text-[#7DD3FC]'
-                      : 'bg-[#DCFCE7] text-[#166534] dark:bg-[#153523] dark:text-[#86EFAC]';
+                      ? 'bg-[#EEF4F8] text-[#1D5A7A] dark:bg-[#13293A] dark:text-[#89C4E1]'
+                      : 'bg-[#E9F3EC] text-[#175132] dark:bg-[#173022] dark:text-[#8AD3A5]';
                   return (
                     <div
                       key={tr.id}
-                      className="rounded-xl bg-[#FAFAF7] dark:bg-[#0F1914] border border-[#E7E8E1] dark:border-[#24362D] p-2.5 space-y-1"
+                      className="rounded-md bg-[#F6F6F2] dark:bg-[#0E1512] border border-[#E2E2DC] dark:border-[#23332B] p-2.5 space-y-1"
                     >
                       <div className="flex items-center justify-between text-[10px]">
                         <span className="font-mono font-bold text-[#525B54] dark:text-[#A8B9A0]">
@@ -822,7 +845,7 @@ export const LiveIntelligenceDesk: React.FC = () => {
         {tab === 'discharge' && (
           <div className="space-y-4">
             {!discharge ? (
-              <div className="rounded-2xl bg-[#FAFAF7] dark:bg-[#0F1914] border border-[#E7E8E1] dark:border-[#24362D] p-10 text-center text-xs text-[#525B54] dark:text-[#A8B9A0]">
+              <div className="rounded-lg bg-[#F6F6F2] dark:bg-[#0E1512] border border-[#E2E2DC] dark:border-[#23332B] p-10 text-center text-xs text-[#525B54] dark:text-[#A8B9A0]">
                 GloFAS satellite river discharge grid cell unavailable for this coordinate. Try a major river basin like Brahmaputra, Kosi, or Upper Ganga.
               </div>
             ) : (
@@ -848,7 +871,7 @@ export const LiveIntelligenceDesk: React.FC = () => {
                     </div>
                   ))}
                 </div>
-                <div className="rounded-2xl bg-[#FAFAF7] dark:bg-[#0F1914] border border-[#E7E8E1] dark:border-[#24362D] p-5 h-[300px]">
+                <div className="rounded-lg bg-[#F6F6F2] dark:bg-[#0E1512] border border-[#E2E2DC] dark:border-[#23332B] p-5 h-[300px]">
                   <ResponsiveContainer width="100%" height="100%">
                     <AreaChart data={discharge.points} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
                       <defs>
@@ -890,16 +913,16 @@ export const LiveIntelligenceDesk: React.FC = () => {
         {tab === 'seismic' && (
           <div className="space-y-3">
             {!seismic || seismic.events.length === 0 ? (
-              <div className="rounded-2xl bg-[#FAFAF7] dark:bg-[#0F1914] border border-[#E7E8E1] dark:border-[#24362D] p-10 text-center text-xs text-[#525B54] dark:text-[#A8B9A0]">
+              <div className="rounded-lg bg-[#F6F6F2] dark:bg-[#0E1512] border border-[#E2E2DC] dark:border-[#23332B] p-10 text-center text-xs text-[#525B54] dark:text-[#A8B9A0]">
                 {seismic
                   ? 'No M ≥ 2.5 earthquakes recorded in the India / Himalayan arc over the last 7 days.'
                   : 'USGS live seismic feed currently unreachable.'}
               </div>
             ) : (
-              <div className="rounded-2xl border border-[#E7E8E1] dark:border-[#24362D] overflow-hidden">
+              <div className="rounded-lg border border-[#E2E2DC] dark:border-[#23332B] overflow-hidden">
                 <div className="overflow-x-auto max-h-[340px] overflow-y-auto">
                   <table className="w-full text-left border-collapse text-xs">
-                    <thead className="sticky top-0 bg-[#0F261F] text-[#FAFAF7]">
+                    <thead className="sticky top-0 bg-[#10211B] text-[#FAFAF7]">
                       <tr>
                         <th className="py-2.5 px-4">Mag</th>
                         <th className="py-2.5 px-4">Location (USGS Live)</th>

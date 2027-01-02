@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   PhoneCall,
   Copy,
@@ -22,10 +22,18 @@ import {
   Info,
   ArrowRight,
   ChevronRight,
+  RotateCcw,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import { PHOTO_ASSETS } from '../data/neernetraData';
 import { SafeImage } from '../components/ui/Shared';
+import { AIBriefingCard } from '../components/AIBriefingCard';
+
+const STATE_DIRECTORY = [
+  'Bihar', 'Assam', 'Uttarakhand', 'Sikkim', 'West Bengal', 'Odisha',
+  'Kerala', 'Himachal Pradesh', 'Delhi', 'Haryana', 'Andhra Pradesh',
+  'Telangana', 'Madhya Pradesh', 'Gujarat', 'Maharashtra', 'Karnataka', 'Tamil Nadu',
+];
 
 const BIHAR_DISTRICTS = [
   'Patna', 'Supaul', 'Saharsa', 'Darbhanga', 'Muzaffarpur', 'Madhubani',
@@ -150,15 +158,25 @@ const GOBAG_KEY = 'neernetra_gobag_v1';
 const PLAN_KEY = 'neernetra_family_plan_v1';
 
 export const ResourcesSafetyPage: React.FC = () => {
-  const { checklist, toggleChecklistItem, setActiveModule } = usePlatform();
+  const { checklist, toggleChecklistItem, setActiveModule, backendStatus } = usePlatform();
   const checklistRef = useRef<HTMLDivElement | null>(null);
   const guideRef = useRef<HTMLDivElement | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const copiedTimerRef = useRef<number | null>(null);
 
   const [checklistPhase, setChecklistPhase] = useState<'All' | 'Before' | 'During' | 'After'>('All');
   const [guideTab, setGuideTab] = useState<'Before' | 'During' | 'After'>('Before');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [selectedState, setSelectedState] = useState<string>('Bihar');
   const [selectedDistrict, setSelectedDistrict] = useState<string>('Patna');
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      if (copiedTimerRef.current) window.clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
 
   const [goBag, setGoBag] = useState<Record<string, boolean>>(() => {
     try {
@@ -188,7 +206,8 @@ export const ResourcesSafetyPage: React.FC = () => {
 
   const notify = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast((p) => (p === msg ? null : p)), 4000);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 4000);
   };
 
   const completedCount = checklist.filter((c) => c.completed).length;
@@ -232,28 +251,72 @@ export const ResourcesSafetyPage: React.FC = () => {
     }
   };
 
+  const handleResetGoBag = () => {
+    setGoBag({});
+    try {
+      localStorage.removeItem(GOBAG_KEY);
+    } catch {
+      // ignore
+    }
+    notify('Go-Bag checklist cleared for a fresh season.');
+  };
+
+  const handleResetFamilyPlan = () => {
+    const empty: FamilyPlan = {
+      primaryContact: '',
+      alternateContact: '',
+      meetingLocation: '',
+      nearestShelter: '',
+      medicalInfo: '',
+      commMethod: 'SMS + Printed Paper Contact Card',
+    };
+    setFamilyPlan(empty);
+    try {
+      localStorage.removeItem(PLAN_KEY);
+    } catch {
+      // ignore
+    }
+    notify('Family emergency plan cleared from this browser.');
+  };
+
   const handleCopyNumber = async (key: string, value: string) => {
     try {
       await navigator.clipboard.writeText(value);
       setCopiedKey(key);
       notify(`Copied ${value} to clipboard.`);
-      setTimeout(() => setCopiedKey((p) => (p === key ? null : p)), 2200);
+      if (copiedTimerRef.current) window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = window.setTimeout(() => setCopiedKey(null), 2200);
     } catch {
       notify(`Please copy manually: ${value}`);
     }
   };
 
   const handleDownloadChecklist = () => {
+    const packedItems = GOBAG_CATEGORIES.flatMap((cat) =>
+      cat.items.map((item) => `[${goBag[item.id] ? 'X' : ' '}] (${cat.title}) ${item.label}`)
+    );
     const lines = [
-      'NEERNETRA — Citizen Disaster Preparedness Checklist (Module 13)',
+      'NEERNETRA — Citizen Disaster Preparedness Pack (Module 13)',
       '----------------------------------------------------------------',
       `Readiness Progress: ${completedCount} of ${totalCount} (${readinessPct}%)`,
       '',
+      '=== PREPAREDNESS CHECKLIST ===',
       ...checklist.map(
         (item) => `[${item.completed ? 'X' : ' '}] (${item.phase} a Flood) ${item.label}\n    ${item.detail}`
       ),
       '',
-      'Emergency Contacts (India):',
+      `=== EMERGENCY GO-BAG (${checkedGoBagCount}/${totalGoBagItems}) ===`,
+      ...packedItems,
+      '',
+      '=== PRIVATE FAMILY EMERGENCY PLAN ===',
+      `Primary Contact: ${familyPlan.primaryContact || '—'}`,
+      `Alternate Contact: ${familyPlan.alternateContact || '—'}`,
+      `Meeting Location: ${familyPlan.meetingLocation || '—'}`,
+      `Nearest Shelter: ${familyPlan.nearestShelter || '—'}`,
+      `Medical Notes: ${familyPlan.medicalInfo || '—'}`,
+      `Communication Method: ${familyPlan.commMethod || '—'}`,
+      '',
+      '=== EMERGENCY CONTACTS (INDIA) ===',
       '- National Emergency Helpline: 112',
       '- State Disaster Management: 1070',
       '- District Disaster Management: 1077',
@@ -266,12 +329,12 @@ export const ResourcesSafetyPage: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'neernetra-preparedness-checklist.txt';
+    a.download = 'neernetra-preparedness-pack.txt';
     document.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    notify('Preparedness checklist downloaded for offline use.');
+    notify('Full preparedness pack (checklist + Go-Bag + Family Plan) downloaded.');
   };
 
   return (
@@ -293,11 +356,23 @@ export const ResourcesSafetyPage: React.FC = () => {
           fallbackTitle="Citizen Disaster Preparedness Guide"
         />
         <div className="absolute inset-0 bg-[#0F2A22]/70" />
-        <div className="relative z-10 p-6 sm:p-10 lg:p-12 max-w-3xl text-[#FAFAF7] space-y-4">
-          <div className="inline-block text-[11px] font-semibold uppercase tracking-[0.12em] text-[#DCE5DD]">
-            Citizen Disaster Preparedness Guide – NeerNetra Module 13
+        <div className="relative z-10 p-6 sm:p-10 lg:p-12 max-w-3xl text-[#F6F6F2] space-y-4">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-[#DCE5DD]">
+            <button
+              type="button"
+              onClick={() => setActiveModule('home')}
+              className="hover:underline cursor-pointer"
+            >
+              Home
+            </button>
+            <span aria-hidden="true">/</span>
+            <span>Resources &amp; Safety</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono text-[10.5px] px-2 py-0.5 rounded-sm bg-white/15">
+              {backendStatus === 'online' ? 'Offline Pack + AI Briefing Live' : 'Offline Browser Ready'}
+            </span>
           </div>
-          <h1 className="font-display text-3xl sm:text-5xl font-semibold tracking-tight leading-tight">
+          <h1 className="font-display text-3xl sm:text-5xl font-medium tracking-tight leading-tight">
             Prepared Today. Safer Tomorrow.
           </h1>
           <p className="text-sm sm:text-base text-[#E6ECE6] leading-relaxed max-w-2xl">
@@ -343,7 +418,7 @@ export const ResourcesSafetyPage: React.FC = () => {
               <div className="text-[#525B54] dark:text-[#A8B9A0]">Completed</div>
             </div>
             <div className="text-center">
-              <div className="font-mono text-xl font-bold text-[#E99A38]">{remainingCount}</div>
+              <div className="font-mono text-xl font-bold text-[#7D5312] dark:text-[#FCD34D]">{remainingCount}</div>
               <div className="text-[#525B54] dark:text-[#A8B9A0]">Remaining</div>
             </div>
           </div>
@@ -461,7 +536,7 @@ export const ResourcesSafetyPage: React.FC = () => {
                   ? PHOTO_ASSETS.communityTable
                   : guideTab === 'During'
                   ? PHOTO_ASSETS.rescueBoat
-                  : PHOTO_ASSETS.heroRiver
+                  : PHOTO_ASSETS.evacShelter
               }
               alt={`${guideTab} flood safety guidance`}
               className="w-full h-full object-cover"
@@ -513,44 +588,65 @@ export const ResourcesSafetyPage: React.FC = () => {
           </p>
         </div>
 
-        {/* Bihar District Contact Reference */}
-        <div className="lg:col-span-5 bg-[#F0EDE5] dark:bg-[#1B2B23] border border-[#DCDAD0] dark:border-[#2C4237] rounded-xl p-6 space-y-4">
-          <h3 className="font-display text-xl font-semibold text-[#183D32] dark:text-[#EEF2EE]">
-            Bihar District Directory
+        {/* Multi-State & District Helpline Reference */}
+        <div className="lg:col-span-5 bg-[#EFEFE9] dark:bg-[#1B2B23] border border-[#E2E2DC] dark:border-[#2C4237] rounded-lg p-6 space-y-4">
+          <h3 className="font-display text-xl font-medium text-[#13342A] dark:text-[#EEF2EE]">
+            State &amp; District Directory
           </h3>
-          <div className="text-xs space-y-2">
-            <label htmlFor="bihar-district-select" className="block font-semibold text-[#183D32] dark:text-[#A8B9A0]">
-              Select Bihar District
-            </label>
-            <select
-              id="bihar-district-select"
-              value={selectedDistrict}
-              onChange={(e) => setSelectedDistrict(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#16221C] border border-[#DCDAD0] dark:border-[#2A3F34] text-sm font-medium"
-            >
-              {BIHAR_DISTRICTS.map((d) => (
-                <option key={d} value={d}>{d}</option>
-              ))}
-            </select>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="space-y-1">
+              <label htmlFor="state-dir-select" className="block font-semibold text-[#13342A] dark:text-[#A8B9A0]">
+                State / UT
+              </label>
+              <select
+                id="state-dir-select"
+                value={selectedState}
+                onChange={(e) => setSelectedState(e.target.value)}
+                className="w-full px-3 py-2 rounded-md bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#2A3F34] text-sm font-medium"
+              >
+                {STATE_DIRECTORY.map((st) => (
+                  <option key={st} value={st}>{st}</option>
+                ))}
+              </select>
+            </div>
+            {selectedState === 'Bihar' && (
+              <div className="space-y-1">
+                <label htmlFor="bihar-district-select" className="block font-semibold text-[#13342A] dark:text-[#A8B9A0]">
+                  Bihar District
+                </label>
+                <select
+                  id="bihar-district-select"
+                  value={selectedDistrict}
+                  onChange={(e) => setSelectedDistrict(e.target.value)}
+                  className="w-full px-3 py-2 rounded-md bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#2A3F34] text-sm font-medium"
+                >
+                  {BIHAR_DISTRICTS.map((d) => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
-          <div className="p-4 rounded-lg bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] text-xs space-y-2">
-            <div className="font-semibold text-[#183D32] dark:text-[#EEF2EE]">
-              {selectedDistrict} District Emergency Operations
+          <div className="p-4 rounded-md bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24362D] text-xs space-y-2">
+            <div className="font-semibold text-[#13342A] dark:text-[#EEF2EE]">
+              {selectedState === 'Bihar'
+                ? `${selectedDistrict}, Bihar — Emergency Operations`
+                : `${selectedState} — State Emergency Operations`}
             </div>
             <div className="flex justify-between">
               <span className="text-[#525B54] dark:text-[#A8B9A0]">Toll-Free DEOC Helpline</span>
-              <span className="font-mono font-bold text-[#183D32] dark:text-[#A8B9A0]">1077</span>
+              <span className="font-mono font-bold text-[#13342A] dark:text-[#A8B9A0]">1077</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[#525B54] dark:text-[#A8B9A0]">Bihar State SDMA Control</span>
-              <span className="font-mono font-bold text-[#183D32] dark:text-[#A8B9A0]">1070</span>
+              <span className="text-[#525B54] dark:text-[#A8B9A0]">{selectedState} SDMA Control</span>
+              <span className="font-mono font-bold text-[#13342A] dark:text-[#A8B9A0]">1070</span>
             </div>
             <div className="flex justify-between">
               <span className="text-[#525B54] dark:text-[#A8B9A0]">National Emergency</span>
-              <span className="font-mono font-bold text-[#D94343]">112</span>
+              <span className="font-mono font-bold text-[#A62828] dark:text-[#FCA5A5]">112</span>
             </div>
-            <p className="text-[11px] text-[#525B54] dark:text-[#8EA292] pt-1 border-t border-[#ECEEE8] dark:border-[#24362D]">
-              Direct district landline numbers are not fabricated here. Confirm current verified contacts via the official {selectedDistrict} district administration or Bihar SDMA portal before production deployment.
+            <p className="text-[11px] text-[#525B54] dark:text-[#8EA292] pt-1 border-t border-[#E2E2DC] dark:border-[#24362D]">
+              Direct district landlines are never fabricated here. Confirm current verified contacts via the official {selectedState} SDMA portal before transit.
             </p>
           </div>
         </div>
@@ -639,9 +735,19 @@ export const ResourcesSafetyPage: React.FC = () => {
                 {checkedGoBagCount} of {totalGoBagItems} items packed (saved locally).
               </p>
             </div>
-            <span className="font-mono text-xs font-bold px-2.5 py-1 rounded bg-[#F0EDE5] dark:bg-[#1F3128] text-[#183D32] dark:text-[#A8B9A0]">
-              {Math.round((checkedGoBagCount / totalGoBagItems) * 100)}%
-            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleResetGoBag}
+                title="Clear Go-Bag checkboxes"
+                className="px-2.5 py-1 rounded-md border border-[#E2E2DC] dark:border-[#2A3F34] text-[11px] font-medium text-[#525B54] hover:bg-[#EFEFE9] dark:hover:bg-[#1F3128] inline-flex items-center gap-1 cursor-pointer print:hidden"
+              >
+                <RotateCcw className="w-3 h-3" /> Reset
+              </button>
+              <span className="font-mono text-xs font-bold px-2.5 py-1 rounded-sm bg-[#EFEFE9] dark:bg-[#1F3128] text-[#13342A] dark:text-[#A8B9A0]">
+                {Math.round((checkedGoBagCount / totalGoBagItems) * 100)}%
+              </span>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -715,20 +821,32 @@ export const ResourcesSafetyPage: React.FC = () => {
           <div className="flex flex-wrap gap-2 pt-2 print:hidden">
             <button
               type="submit"
-              className="flex-1 px-4 py-2 rounded-lg bg-[#183D32] hover:bg-[#244B3B] text-white text-xs font-semibold cursor-pointer"
+              className="flex-1 px-4 py-2 rounded-md bg-[#13342A] hover:bg-[#1D4B3D] text-white text-xs font-medium cursor-pointer"
             >
               Save Family Plan
             </button>
             <button
               type="button"
+              onClick={handleResetFamilyPlan}
+              className="px-3 py-2 rounded-md border border-[#E2E2DC] dark:border-[#2A3F34] hover:bg-[#EFEFE9] dark:hover:bg-[#274335] text-xs font-medium cursor-pointer"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
               onClick={() => window.print()}
-              className="px-4 py-2 rounded-lg bg-[#F0EDE5] dark:bg-[#1F3128] border border-[#DCDAD0] dark:border-[#2A3F34] hover:bg-[#E5E1D6] dark:hover:bg-[#274335] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 rounded-md bg-[#EFEFE9] dark:bg-[#1F3128] border border-[#E2E2DC] dark:border-[#2A3F34] hover:bg-[#E5E1D6] dark:hover:bg-[#274335] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
-              Print Emergency Plan
+              Print
             </button>
           </div>
         </form>
+      </section>
+
+      {/* Bilingual Live AI Safety Briefing */}
+      <section className="print:hidden">
+        <AIBriefingCard />
       </section>
 
       {/* 7. Connected Modules: Safe Routing + Emergency SOS + Offline Resources */}
@@ -755,25 +873,25 @@ export const ResourcesSafetyPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-[#FEF2F2] dark:bg-[#2F1919] border border-[#FCA5A5] dark:border-[#6B2B2B] rounded-xl p-5 space-y-3">
-          <div className="flex items-center gap-2 text-[#D94343]">
+        <div className="bg-[#FBF2F2] dark:bg-[#2F1919] border border-[#E5BABA] dark:border-[#6B2B2B] rounded-lg p-5 space-y-3">
+          <div className="flex items-center gap-2 text-[#A62828] dark:text-[#FCA5A5]">
             <ShieldAlert className="w-4 h-4" />
-            <h3 className="font-display text-lg font-semibold text-[#991B1B] dark:text-[#FCA5A5]">Need Emergency Assistance?</h3>
+            <h3 className="font-display text-lg font-medium text-[#8B1F1F] dark:text-[#FCA5A5]">Need Emergency Assistance?</h3>
           </div>
           <p className="text-xs text-[#7F1D1D] dark:text-[#FECACA] leading-relaxed">
-            If you are in immediate danger, contact the appropriate emergency services and follow local authority instructions.
+            If you are in immediate danger, contact emergency services immediately and follow local authority instructions.
           </p>
           <div className="flex flex-wrap gap-2 pt-1">
             <button
               type="button"
               onClick={() => setActiveModule('sos')}
-              className="px-4 py-2 rounded-lg bg-[#D94343] hover:bg-[#B83232] text-white text-xs font-semibold cursor-pointer"
+              className="px-4 py-2 rounded-md bg-[#A62828] hover:bg-[#8B1F1F] text-white text-xs font-medium cursor-pointer"
             >
               Open Emergency SOS
             </button>
             <a
               href="tel:112"
-              className="px-4 py-2 rounded-lg bg-white dark:bg-[#16221C] border border-[#FCA5A5] text-[#991B1B] dark:text-[#FCA5A5] text-xs font-semibold"
+              className="px-4 py-2 rounded-md bg-white dark:bg-[#141E19] border border-[#E5BABA] text-[#A62828] dark:text-[#FCA5A5] text-xs font-medium"
             >
               Call 112
             </a>
@@ -818,7 +936,7 @@ export const ResourcesSafetyPage: React.FC = () => {
           <span className="px-2 py-0.5 rounded bg-white dark:bg-[#1F3128] border border-[#DCDAD0] dark:border-[#2A3F34] text-[#183D32] dark:text-[#EEF2EE]">General Safety Guidance</span>
           <span className="px-2 py-0.5 rounded bg-[#DBEAFE] dark:bg-[#152842] text-[#1E3A8A] dark:text-[#93C5FD]">Official Government Instructions</span>
           <span className="px-2 py-0.5 rounded bg-[#FEF3C7] dark:bg-[#362912] text-[#92400E] dark:text-[#FCD34D]">Community Observations</span>
-          <span className="px-2 py-0.5 rounded bg-[#E8F0E7] dark:bg-[#1C3528] text-[#183D32] dark:text-[#A8D1B5]">AI-Based Risk Information (Prototype)</span>
+          <span className="px-2 py-0.5 rounded-sm bg-[#E9F3EC] dark:bg-[#1C3528] text-[#175132] dark:text-[#A8D1B5]">AI-Based Risk Information (NeerNetra-HydroRF-v2.1)</span>
         </div>
       </footer>
     </div>

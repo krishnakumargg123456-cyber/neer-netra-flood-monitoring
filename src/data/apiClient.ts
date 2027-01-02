@@ -200,6 +200,8 @@ export function subscribeLiveStream(
     'sensor_event',
     'basin_updated',
     'team_updated',
+    'road_updated',
+    'shelter_updated',
     'log_added',
   ];
 

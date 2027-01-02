@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   MapPin,
   Users,
@@ -18,19 +18,26 @@ import {
   Check,
   ShieldCheck,
   Activity,
+  RefreshCw,
+  Copy,
+  Radio,
+  Navigation,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
-import { RoleGate } from '../components/ui/Shared';
+import { RoleGate, SafeImage } from '../components/ui/Shared';
 import {
   RescueOperationsMap,
   type EvacuationPointRef,
   type MedicalSiteRef,
 } from '../components/RescueOperationsMap';
-import { INITIAL_SHELTERS } from '../data/neernetraData';
+import { INITIAL_SHELTERS, PHOTO_ASSETS } from '../data/neernetraData';
+import { apiRequest } from '../data/apiClient';
+import { haversineKm } from '../data/geoDataService';
 import type {
   DispatchStage,
   RescueTeam,
   RescueTeamCategory,
+  SafeShelter,
   SOSRequest,
   TeamOperationalStatus,
   UserRole,
@@ -173,18 +180,18 @@ function deriveDistrictState(s: SOSRequest): string {
 }
 
 const PRIORITY_STYLE: Record<SOSRequest['priority'], string> = {
-  Critical: 'bg-[#FEE2E2] text-[#991B1B] border-[#FCA5A5] dark:bg-[#3B1919] dark:text-[#FCA5A5] dark:border-[#6B2B2B]',
-  High: 'bg-[#FFEDD5] text-[#9A3412] border-[#FDBA74] dark:bg-[#3B2114] dark:text-[#FDBA74] dark:border-[#6E3B1E]',
-  Medium: 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A] dark:bg-[#3B2E12] dark:text-[#FCD34D] dark:border-[#695321]',
-  Low: 'bg-[#E8F0E7] text-[#183D32] border-[#C5D8C3] dark:bg-[#1F352A] dark:text-[#A8D1B5] dark:border-[#2E4F3E]',
+  Critical: 'bg-[#FBF2F2] text-[#A62828] border-[#E5BABA] dark:bg-[#3B1919] dark:text-[#FCA5A5] dark:border-[#6B2B2B]',
+  High: 'bg-[#F8F1E1] text-[#7D5312] border-[#E0CFA4] dark:bg-[#3B2114] dark:text-[#FDBA74] dark:border-[#6E3B1E]',
+  Medium: 'bg-[#EEF4F8] text-[#0B6A88] border-[#C6DCE7] dark:bg-[#122B3B] dark:text-[#7DD3FC] dark:border-[#244D63]',
+  Low: 'bg-[#E9F3EC] text-[#175132] border-[#C2DCC9] dark:bg-[#1F352A] dark:text-[#A8D1B5] dark:border-[#2E4F3E]',
 };
 
 const TEAM_OP_STYLE: Record<TeamOperationalStatus, string> = {
-  Available: 'bg-[#DCFCE7] text-[#166534] dark:bg-[#173624] dark:text-[#86EFAC]',
-  Assigned: 'bg-[#E0F2FE] text-[#075985] dark:bg-[#122B3B] dark:text-[#7DD3FC]',
-  'En Route': 'bg-[#FFEDD5] text-[#9A3412] dark:bg-[#3B2114] dark:text-[#FDBA74]',
-  'On Site': 'bg-[#F0EDE5] text-[#183D32] dark:bg-[#1F3128] dark:text-[#DCE5DD]',
-  Unavailable: 'bg-[#F3F4F6] text-[#4B5563] dark:bg-[#272D2A] dark:text-[#D1D5DB]',
+  Available: 'bg-[#E9F3EC] text-[#175132] dark:bg-[#173624] dark:text-[#86EFAC]',
+  Assigned: 'bg-[#EEF4F8] text-[#0B6A88] dark:bg-[#122B3B] dark:text-[#7DD3FC]',
+  'En Route': 'bg-[#F8F1E1] text-[#7D5312] dark:bg-[#3B2114] dark:text-[#FDBA74]',
+  'On Site': 'bg-[#EFEFE9] text-[#13342A] dark:bg-[#1F3128] dark:text-[#DCE5DD]',
+  Unavailable: 'bg-[#EFEFE9] text-[#525B54] dark:bg-[#272D2A] dark:text-[#D1D5DB]',
 };
 
 interface PendingConfirm {
@@ -192,7 +199,9 @@ interface PendingConfirm {
   description: string;
   confirmLabel: string;
   danger?: boolean;
-  onConfirm: () => void;
+  allowNote?: boolean;
+  defaultNote?: string;
+  onConfirm: (note?: string) => void;
 }
 
 const DemoTag: React.FC<{ label?: string }> = ({ label = 'DEMO DATA' }) => (
@@ -205,6 +214,7 @@ export const RescueCoordinationPage: React.FC = () => {
   const {
     role,
     setRole,
+    setActiveModule,
     sosRequests,
     rescueTeams,
     users,
@@ -212,9 +222,19 @@ export const RescueCoordinationPage: React.FC = () => {
     updateSOSPriority,
     advanceSOSDispatch,
     updateRescueTeamStatus,
+    appendGPSBreadcrumb,
     updateUserRole,
     toggleUserStatus,
+    backendStatus,
   } = usePlatform();
+
+  const mapSectionRef = useRef<HTMLElement | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  // Live SQLite shelters synced when backend is online
+  const [shelters, setShelters] = useState<SafeShelter[]>(INITIAL_SHELTERS);
+  const [queueSyncing, setQueueSyncing] = useState(false);
+  const [lastSyncInfo, setLastSyncInfo] = useState<string | null>(null);
 
   // Dispatch queue filters
   const [priorityFilter, setPriorityFilter] = useState<'All' | SOSRequest['priority']>('All');
@@ -235,11 +255,69 @@ export const RescueCoordinationPage: React.FC = () => {
 
   // Confirmation modal (zero window.confirm / window.alert)
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
+  const [confirmNote, setConfirmNote] = useState('');
   const [statusNote, setStatusNote] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
     setStatusNote(msg);
-    setTimeout(() => setStatusNote((prev) => (prev === msg ? null : prev)), 4000);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setStatusNote(null), 4200);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  // Close open modals cleanly on Escape
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPendingConfirm(null);
+        setAssignModalIncidentId(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Hydrate live shelters from SQLite backend
+  useEffect(() => {
+    if (backendStatus !== 'online') return;
+    let cancelled = false;
+    (async () => {
+      const res = await apiRequest<{ shelters: SafeShelter[] }>('/api/v1/shelters/elevated', {
+        timeoutMs: 6000,
+      });
+      if (!cancelled && res.ok && res.data?.shelters?.length) {
+        setShelters(res.data.shelters);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [backendStatus]);
+
+  const handleRefreshTriage = async () => {
+    setQueueSyncing(true);
+    const [qRes, sRes] = await Promise.all([
+      apiRequest<{ active_sos: number; total: number; latencyMs: number }>('/api/v1/sos/triage-queue', {
+        timeoutMs: 6000,
+      }),
+      apiRequest<{ shelters: SafeShelter[] }>('/api/v1/shelters/elevated', { timeoutMs: 6000 }),
+    ]);
+    if (sRes.ok && sRes.data?.shelters?.length) {
+      setShelters(sRes.data.shelters);
+    }
+    if (qRes.ok && qRes.data) {
+      const info = `${qRes.data.active_sos} active / ${qRes.data.total} total · ${qRes.latencyMs}ms`;
+      setLastSyncInfo(info);
+      showToast(`Triage queue synced from SQLite (${info}).`);
+    } else {
+      showToast('Backend unreachable — displaying local cached queue.');
+    }
+    setQueueSyncing(false);
   };
 
   // KPI calculations
@@ -286,11 +364,20 @@ export const RescueCoordinationPage: React.FC = () => {
     [rescueTeams, teamCategoryFilter]
   );
 
-  // Incident history list with filters
+  // Incident history list with dynamic filters
   const uniqueDistricts = useMemo(
     () => Array.from(new Set(sosRequests.map((s) => deriveDistrictState(s)))),
     [sosRequests]
   );
+
+  const uniqueHours = useMemo(() => {
+    const hrs = new Set<string>();
+    for (const s of sosRequests) {
+      const m = s.submittedAt.match(/\b(\d{2}):\d{2}/);
+      if (m) hrs.add(m[1]);
+    }
+    return Array.from(hrs).sort((a, b) => b.localeCompare(a));
+  }, [sosRequests]);
 
   const filteredHistory = useMemo(
     () =>
@@ -321,13 +408,16 @@ export const RescueCoordinationPage: React.FC = () => {
 
   // Helper to request confirmation before changing incident status/priority
   const confirmStageChange = (sos: SOSRequest, stage: DispatchStage, note?: string, teamId?: string) => {
+    setConfirmNote(note || '');
     setPendingConfirm({
       title: `Update ${sos.id} to "${stage}"?`,
-      description: `This action will update the rescue workflow status for ${sos.locationLabel} and record the timestamp under your active ${role} role.`,
+      description: `This updates the dispatch workflow for ${sos.locationLabel} and records a timestamped entry under your ${role} role.`,
       confirmLabel: `Confirm ${stage}`,
       danger: stage === 'Incident Closed',
-      onConfirm: () => {
-        advanceSOSDispatch(sos.id, stage, note, teamId);
+      allowNote: true,
+      defaultNote: note || '',
+      onConfirm: (finalNote) => {
+        advanceSOSDispatch(sos.id, stage, finalNote?.trim() || note, teamId);
         showToast(`${sos.id} updated to "${stage}" by ${role}.`);
         setPendingConfirm(null);
       },
@@ -401,7 +491,34 @@ export const RescueCoordinationPage: React.FC = () => {
   const focusIncidentOnMap = (sos: SOSRequest) => {
     setSelectedId(sos.id);
     setMapFocus({ lat: sos.lat, lng: sos.lng, zoom: 10, nonce: Date.now() });
+    mapSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
+
+  const handleCopyGps = async (sos: SOSRequest) => {
+    const text = `${sos.lat.toFixed(5)}, ${sos.lng.toFixed(5)}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(`Copied coordinates for ${sos.id}: ${text}`);
+    } catch {
+      showToast(`Coordinates: ${text}`);
+    }
+  };
+
+  const sortedTeamsForAssign = useMemo(() => {
+    const target = sosRequests.find((s) => s.id === assignModalIncidentId);
+    return [...rescueTeams]
+      .map((t) => ({
+        team: t,
+        distanceKm:
+          target && (target.lat !== 0 || target.lng !== 0)
+            ? haversineKm(t.lat, t.lng, target.lat, target.lng)
+            : null,
+      }))
+      .sort((a, b) => {
+        if (a.distanceKm !== null && b.distanceKm !== null) return a.distanceKm - b.distanceKm;
+        return 0;
+      });
+  }, [rescueTeams, sosRequests, assignModalIncidentId]);
 
   const activeMedicalRequests = useMemo(
     () => sosRequests.filter((s) => s.category === 'Medical assistance' || Boolean(s.medicalNeeds)),
@@ -416,67 +533,96 @@ export const RescueCoordinationPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* 1. Command Centre Header & Prototype Role Switcher */}
-      <header className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl p-5 sm:p-6 shadow-xs space-y-4">
+      <header className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24362D] rounded-lg p-5 sm:p-6 space-y-4">
         <div className="flex flex-col xl:flex-row xl:items-start justify-between gap-4">
-          <div className="space-y-1.5 max-w-3xl">
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#244B3B] dark:text-[#A8B9A0]">
-              <span>Module 07 · Rescue Coordination</span>
-              <span className="text-[#DCDAD0] dark:text-[#3A4D43]">|</span>
-              <span className="text-[#525B54] dark:text-[#8EA292] normal-case tracking-normal font-medium">
-                Responder Dispatch Queue · Emergency SOS · Rescue Operations
+          <div className="space-y-2 max-w-3xl">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#525B54] dark:text-[#A8B9A0]">
+              <button
+                type="button"
+                onClick={() => setActiveModule('home')}
+                className="hover:text-[#13342A] dark:hover:text-[#EEF2EE] cursor-pointer"
+              >
+                Home
+              </button>
+              <span className="text-[#B8B4A7] dark:text-[#3A4D43]">/</span>
+              <span className="text-[#13342A] dark:text-[#EEF2EE]">Rescue Coordination</span>
+              <span className="mx-1 text-[#B8B4A7] dark:text-[#3A4D43]" aria-hidden="true">·</span>
+              <span
+                className={`px-2 py-0.5 rounded-sm text-[10.5px] font-mono ${
+                  backendStatus === 'online'
+                    ? 'bg-[#E9F3EC] dark:bg-[#1F352A] text-[#175132] dark:text-[#86EFAC]'
+                    : 'bg-[#F8F1E1] dark:bg-[#2B2312] text-[#7D5312] dark:text-[#FCD34D]'
+                }`}
+              >
+                {backendStatus === 'online'
+                  ? `SQLite + SSE Live${lastSyncInfo ? ` · ${lastSyncInfo}` : ''}`
+                  : 'Local Cache Mode'}
               </span>
             </div>
-            <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#183D32] dark:text-[#EEF2EE] tracking-tight">
-              Rescue Coordination
+            <h1 className="font-display text-3xl sm:text-4xl font-medium text-[#13342A] dark:text-[#EEF2EE] tracking-tight leading-[1.12]">
+              Rescue Coordination &amp; Dispatch
             </h1>
-            <p className="text-sm text-[#525B54] dark:text-[#C5D1C7]">
-              Manage emergency SOS requests, coordinate rescue teams and monitor ongoing flood rescue operations.
+            <p className="text-sm text-[#525B54] dark:text-[#C5D1C7] max-w-2xl">
+              Prioritize incoming SOS distress beacons, assign nearest boat &amp; medical squads, track 5-second victim GPS breadcrumbs, and manage shelter capacity.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <DemoTag label="DEMO DATA · PROTOTYPE" />
-            <span className="px-2.5 py-1 rounded border border-[#E7E8E1] dark:border-[#24362D] bg-[#FAFAF7] dark:bg-[#101915] text-[10.5px] font-medium text-[#525B54] dark:text-[#A8B9A0]">
-              API Sync: Express + SQLite / SSE
-            </span>
+            <button
+              type="button"
+              disabled={queueSyncing}
+              onClick={() => void handleRefreshTriage()}
+              className="px-3.5 py-2 rounded-md border border-[#E2E2DC] dark:border-[#2E4539] bg-[#F6F6F2] dark:bg-[#0E1512] hover:bg-[#EFEFE9] dark:hover:bg-[#1F3128] text-xs font-medium text-[#13342A] dark:text-[#EEF2EE] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${queueSyncing ? 'animate-spin' : ''}`} />
+              Sync Triage Queue
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveModule('routing')}
+              className="px-3.5 py-2 rounded-md bg-[#13342A] hover:bg-[#1D4B3D] text-[#F6F6F2] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Navigation className="w-3.5 h-3.5" />
+              Safe Routing
+            </button>
           </div>
         </div>
 
-        {/* Prototype Role Switcher Strip */}
-        <div className="pt-3 border-t border-[#E7E8E1] dark:border-[#24362D] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        {/* Role Switcher Strip */}
+        <div className="pt-3 border-t border-[#E2E2DC] dark:border-[#24362D] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-[#242824] dark:text-[#EEF2EE] mr-1">
-              Active Role: <span className="text-[#183D32] dark:text-[#A8B9A0]">{role}</span>
+            <span className="text-xs font-medium text-[#242824] dark:text-[#EEF2EE] mr-1">
+              Active Role: <span className="font-semibold text-[#13342A] dark:text-[#A8B9A0]">{role}</span>
             </span>
             {(['Responder', 'Authority', 'Admin'] as UserRole[]).map((r) => (
               <button
                 key={r}
                 type="button"
                 onClick={() => setRole(r)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
                   role === r
-                    ? 'bg-[#183D32] text-[#FAFAF7] border-[#183D32]'
-                    : 'bg-[#F0EDE5] dark:bg-[#1F3128] text-[#242824] dark:text-[#DCE5DD] border-[#DCDAD0] dark:border-[#2E483A] hover:bg-[#E5E1D6]'
+                    ? 'bg-[#13342A] text-[#F6F6F2] border-[#13342A]'
+                    : 'bg-[#F6F6F2] dark:bg-[#1F3128] text-[#242824] dark:text-[#DCE5DD] border-[#E2E2DC] dark:border-[#2E483A] hover:bg-[#EFEFE9]'
                 }`}
               >
-                Switch to {r}
+                {r}
               </button>
             ))}
             <button
               type="button"
               onClick={() => setRole('Citizen')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+              className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
                 role === 'Citizen'
-                  ? 'bg-[#D94343] text-white border-[#D94343]'
-                  : 'bg-white dark:bg-[#101915] text-[#525B54] dark:text-[#A8B9A0] border-[#DCDAD0] dark:border-[#2A3F34] hover:text-[#183D32]'
+                  ? 'bg-[#A62828] text-white border-[#A62828]'
+                  : 'bg-white dark:bg-[#0E1512] text-[#525B54] dark:text-[#A8B9A0] border-[#E2E2DC] dark:border-[#2A3F34] hover:text-[#13342A]'
               }`}
             >
               Preview Citizen Lock
             </button>
           </div>
-          <span className="text-[11px] font-medium text-[#92400E] dark:text-[#FCD34D] flex items-center gap-1.5">
+          <span className="text-[11px] font-medium text-[#7D5312] dark:text-[#FCD34D] flex items-center gap-1.5">
             <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
-            Prototype Role Simulation – Production requires secure backend authentication.
+            Prototype roster &amp; role preview — live NDMA/NDRF credentials attach in production.
           </span>
         </div>
       </header>
@@ -496,29 +642,23 @@ export const RescueCoordinationPage: React.FC = () => {
 
       {/* Role-Based Access Gate (Citizens see access-restricted screen) */}
       <RoleGate allowedRoles={['Responder', 'Authority', 'Admin']} featureName="Rescue Coordination">
-        {/* 2. Operational Statistics (6 KPI Tiles) */}
-        <section aria-label="Operational statistics" className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+        {/* 2. Operational Statistics (6-KPI Hairline Editorial Bar) */}
+        <section
+          aria-label="Operational statistics"
+          className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24362D] rounded-lg divide-y md:divide-y-0 md:divide-x divide-[#E2E2DC] dark:divide-[#24362D]"
+        >
           {[
-            { label: 'Total SOS Requests', value: stats.total, accent: 'text-[#183D32] dark:text-[#EEF2EE]' },
-            { label: 'Pending Requests', value: stats.pending, accent: 'text-[#E99A38]' },
-            { label: 'High Priority Incidents', value: stats.highPriority, accent: 'text-[#D94343]' },
-            { label: 'Teams Dispatched', value: stats.dispatched, accent: 'text-[#244B3B] dark:text-[#A8B9A0]' },
-            { label: 'Rescues Completed', value: stats.completed, accent: 'text-[#15803D] dark:text-[#86EFAC]' },
-            { label: 'Available Rescue Teams', value: stats.availableTeams, accent: 'text-[#183D32] dark:text-[#EEF2EE]' },
+            { label: 'Total SOS', value: stats.total, sub: 'All logged beacons', accent: 'text-[#13342A] dark:text-[#EEF2EE]' },
+            { label: 'Pending Triage', value: stats.pending, sub: 'New or awaiting unit', accent: 'text-[#7D5312] dark:text-[#FCD34D]' },
+            { label: 'Critical / High', value: stats.highPriority, sub: 'Priority escalation', accent: 'text-[#A62828] dark:text-[#FCA5A5]' },
+            { label: 'Teams Active', value: stats.dispatched, sub: 'Assigned or en route', accent: 'text-[#0B6A88] dark:text-[#7DD3FC]' },
+            { label: 'Rescued / Closed', value: stats.completed, sub: 'Completed evacuations', accent: 'text-[#175132] dark:text-[#86EFAC]' },
+            { label: 'Squads Ready', value: stats.availableTeams, sub: `of ${rescueTeams.length} squads`, accent: 'text-[#13342A] dark:text-[#EEF2EE]' },
           ].map((k) => (
-            <div
-              key={k.label}
-              className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl p-4 space-y-1.5"
-            >
-              <div className="flex items-center justify-between gap-1">
-                <span className="text-[11px] font-medium text-[#525B54] dark:text-[#A8B9A0] leading-tight">
-                  {k.label}
-                </span>
-              </div>
-              <div className={`font-display text-3xl font-semibold tabular-nums ${k.accent}`}>
-                {k.value}
-              </div>
-              <DemoTag />
+            <div key={k.label} className="px-4 py-3.5 space-y-0.5">
+              <div className="text-[11px] font-medium text-[#525B54] dark:text-[#A8B9A0]">{k.label}</div>
+              <div className={`font-mono text-2xl font-semibold tabular-nums ${k.accent}`}>{k.value}</div>
+              <div className="text-[10.5px] text-[#6B746D] dark:text-[#8EA292]">{k.sub}</div>
             </div>
           ))}
         </section>
@@ -570,7 +710,7 @@ export const RescueCoordinationPage: React.FC = () => {
                 <div key={d.district} className="p-2.5 rounded-lg bg-[#FAFAF7] dark:bg-[#101915] border border-[#E7E8E1] dark:border-[#24362D]">
                   <div className="font-semibold text-[#183D32] dark:text-[#EEF2EE] truncate">{d.district}</div>
                   <div className="text-[11px] text-[#525B54] dark:text-[#A8B9A0] mt-0.5 tabular-nums">
-                    {d.total} SOS · <span className="text-[#D94343] font-medium">{d.critical} Crit/High</span> · {d.people} ppl
+                    {d.total} SOS · <span className="text-[#A62828] dark:text-[#FCA5A5] font-medium">{d.critical} Crit/High</span> · {d.people} ppl
                   </div>
                 </div>
               ))}
@@ -579,19 +719,19 @@ export const RescueCoordinationPage: React.FC = () => {
         )}
 
         {/* 3. Live Emergency MapLibre GIS Map */}
-        <section aria-label="Live emergency GIS map" className="space-y-2">
-          <div className="flex items-center justify-between px-0.5">
-            <h2 className="font-display text-xl font-semibold text-[#183D32] dark:text-[#EEF2EE]">
+        <section ref={mapSectionRef} aria-label="Live emergency GIS map" className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+            <h2 className="font-display text-2xl font-medium text-[#13342A] dark:text-[#EEF2EE]">
               Live Emergency Operations Map
             </h2>
             <span className="text-xs text-[#525B54] dark:text-[#A8B9A0]">
-              MapLibre GL JS · Click any SOS marker to inspect incident details
+              Shows active dispatch lines &amp; 5-sec GPS breadcrumb trail for the selected SOS
             </span>
           </div>
           <RescueOperationsMap
             sosRequests={sosRequests.filter((s) => s.lat !== 0 || s.lng !== 0)}
             rescueTeams={rescueTeams}
-            shelters={INITIAL_SHELTERS}
+            shelters={shelters}
             medicalSites={DEMO_MEDICAL_SITES}
             evacuationPoints={DEMO_EVACUATION_POINTS}
             selectedIncidentId={selected?.id}
@@ -746,14 +886,24 @@ export const RescueCoordinationPage: React.FC = () => {
                       {selected.hopsUsed ? ` (${selected.hopsUsed} hops)` : ''}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => focusIncidentOnMap(selected)}
-                    className="px-2.5 py-1.5 rounded-lg border border-[#DCDAD0] dark:border-[#2A3F34] text-xs font-medium text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] inline-flex items-center gap-1 shrink-0 cursor-pointer"
-                  >
-                    <Crosshair className="w-3.5 h-3.5" />
-                    Locate
-                  </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyGps(selected)}
+                      title="Copy GPS coordinates"
+                      className="px-2 py-1.5 rounded-md border border-[#E2E2DC] dark:border-[#2A3F34] text-xs text-[#525B54] dark:text-[#A8B9A0] hover:bg-[#EFEFE9] dark:hover:bg-[#1F3128] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => focusIncidentOnMap(selected)}
+                      className="px-2.5 py-1.5 rounded-md border border-[#E2E2DC] dark:border-[#2A3F34] text-xs font-medium text-[#13342A] dark:text-[#EEF2EE] hover:bg-[#EFEFE9] dark:hover:bg-[#1F3128] inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Crosshair className="w-3.5 h-3.5" />
+                      Locate
+                    </button>
+                  </div>
                 </div>
 
                 {/* Core Details Grid */}
@@ -826,7 +976,7 @@ export const RescueCoordinationPage: React.FC = () => {
                       aria-label="Update priority"
                       value={selected.priority}
                       onChange={(e) => confirmPriorityChange(selected, e.target.value as SOSRequest['priority'])}
-                      className="flex-1 px-2.5 py-2 rounded-lg bg-[#FAFAF7] dark:bg-[#101915] border border-[#DCDAD0] dark:border-[#2A3F34] text-xs font-medium"
+                      className="flex-1 px-2.5 py-2 rounded-md bg-[#F6F6F2] dark:bg-[#0E1512] border border-[#E2E2DC] dark:border-[#2A3F34] text-xs font-medium"
                     >
                       <option value="Critical">Priority: Critical</option>
                       <option value="High">Priority: High</option>
@@ -835,10 +985,22 @@ export const RescueCoordinationPage: React.FC = () => {
                     </select>
                     <button
                       type="button"
-                      onClick={() => confirmStageChange(selected, 'Rescue Completed', 'Marked as resolved')}
-                      className="px-3 py-2 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-xs font-semibold cursor-pointer"
+                      onClick={() => {
+                        appendGPSBreadcrumb(selected.id);
+                        showToast(`Logged live GPS breadcrumb ping for ${selected.id} (${(selected.gpsBreadcrumbs?.length || 0) + 1} pts).`);
+                      }}
+                      title="Append 5-sec GPS breadcrumb ping via SQLite API"
+                      className="px-3 py-2 rounded-md border border-[#0B6A88]/30 bg-[#EEF4F8] dark:bg-[#122B3B] text-[#0B6A88] dark:text-[#7DD3FC] text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
                     >
-                      Mark as Resolved
+                      <Radio className="w-3.5 h-3.5" />
+                      Ping GPS ({selected.gpsBreadcrumbs?.length || 0})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => confirmStageChange(selected, 'Rescue Completed', 'Marked as resolved')}
+                      className="px-3 py-2 rounded-md bg-[#175132] hover:bg-[#123E26] text-white text-xs font-medium cursor-pointer"
+                    >
+                      Mark Resolved
                     </button>
                   </div>
                 </div>
@@ -1042,7 +1204,7 @@ export const RescueCoordinationPage: React.FC = () => {
                 <div className="text-[10.5px] text-[#525B54]">Demo Ambulances</div>
               </div>
               <div className="p-2.5 rounded-lg bg-[#FAFAF7] dark:bg-[#101915] border border-[#E7E8E1] dark:border-[#24362D]">
-                <div className="font-mono text-lg font-bold text-[#D94343]">{activeMedicalRequests.length}</div>
+                <div className="font-mono text-lg font-bold text-[#A62828] dark:text-[#FCA5A5]">{activeMedicalRequests.length}</div>
                 <div className="text-[10.5px] text-[#525B54]">Medical SOS</div>
               </div>
             </div>
@@ -1075,7 +1237,7 @@ export const RescueCoordinationPage: React.FC = () => {
             </div>
 
             <div className="space-y-2.5 max-h-[340px] overflow-y-auto pr-1">
-              {INITIAL_SHELTERS.map((sh) => {
+              {shelters.map((sh) => {
                 const avail = Math.max(0, sh.capacity - sh.occupied);
                 const meta = SHELTER_ACCESSIBILITY[sh.id] || {
                   accessible: 'Standard community access',
@@ -1127,12 +1289,14 @@ export const RescueCoordinationPage: React.FC = () => {
                 aria-label="Filter by time"
                 value={historyDateFilter}
                 onChange={(e) => setHistoryDateFilter(e.target.value)}
-                className="px-2.5 py-1.5 text-xs rounded-lg bg-[#FAFAF7] dark:bg-[#101915] border border-[#DCDAD0] dark:border-[#2A3F34]"
+                className="px-2.5 py-1.5 text-xs rounded-md bg-[#F6F6F2] dark:bg-[#0E1512] border border-[#E2E2DC] dark:border-[#2A3F34]"
               >
-                <option value="All">All Times (Demo Day)</option>
-                <option value="18:">18:00 – 18:59 IST</option>
-                <option value="17:">17:00 – 17:59 IST</option>
-                <option value="16:">16:00 – 16:59 IST</option>
+                <option value="All">All Hours</option>
+                {uniqueHours.map((hr) => (
+                  <option key={hr} value={`${hr}:`}>
+                    {hr}:00 – {hr}:59 IST
+                  </option>
+                ))}
               </select>
               <select
                 aria-label="Filter by district"
@@ -1171,16 +1335,14 @@ export const RescueCoordinationPage: React.FC = () => {
                 <option value="Rescued">Rescued</option>
                 <option value="Closed">Closed</option>
               </select>
-              {(role === 'Authority' || role === 'Admin') && (
-                <button
-                  type="button"
-                  onClick={handleExportCSV}
-                  className="px-3 py-1.5 rounded-lg bg-[#183D32] hover:bg-[#244B3B] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Export CSV
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleExportCSV}
+                className="px-3 py-1.5 rounded-md bg-[#13342A] hover:bg-[#1D4B3D] text-[#F6F6F2] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Export CSV
+              </button>
             </div>
           </div>
 
@@ -1329,32 +1491,97 @@ export const RescueCoordinationPage: React.FC = () => {
             </div>
           </section>
         )}
+        {/* Documentary Field Operations Context Strip */}
+        <section className="space-y-4 pt-2 border-t border-[#E2E2DC] dark:border-[#24362D]">
+          <div className="space-y-0.5">
+            <h2 className="font-display text-2xl font-medium text-[#13342A] dark:text-[#EEF2EE]">
+              Field Operations Reference
+            </h2>
+            <p className="text-xs text-[#525B54] dark:text-[#A8B9A0]">
+              Standard flood extraction, triage command desk, and blackout-condition coordination protocols.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {[
+              {
+                img: PHOTO_ASSETS.rescueBoat,
+                tag: 'Boat Extraction',
+                title: 'Surface Water Squad Dispatch',
+                caption: 'Assign nearest motorboat squad using straight-line distance from staging ramp to active SOS beacon.',
+              },
+              {
+                img: PHOTO_ASSETS.ndrfCommand,
+                tag: 'Command Desk',
+                title: 'Multi-Agency Triage Queue',
+                caption: 'Centralized 8-stage dispatch workflow prevents duplicate assignments and automatically frees reassigned units.',
+              },
+              {
+                img: PHOTO_ASSETS.floodBlackout,
+                tag: 'Zero-Signal Ops',
+                title: 'Blackout & Night Operations',
+                caption: '5-second GPS breadcrumb trails preserve last-known drift trajectories even after cellular towers go offline.',
+              },
+            ].map((item) => (
+              <article
+                key={item.title}
+                className="rounded-lg overflow-hidden border border-[#E2E2DC] dark:border-[#24362D] bg-white dark:bg-[#141E19] flex flex-col"
+              >
+                <div className="aspect-[16/10] w-full overflow-hidden border-b border-[#E2E2DC] dark:border-[#24362D]">
+                  <SafeImage
+                    src={item.img}
+                    alt={item.title}
+                    className="w-full h-full object-cover"
+                    fallbackTitle={item.title}
+                  />
+                </div>
+                <div className="p-4 space-y-1 flex-1">
+                  <div className="text-[10.5px] font-mono uppercase tracking-[0.12em] text-[#525B54] dark:text-[#A8B9A0]">
+                    {item.tag}
+                  </div>
+                  <h3 className="font-display text-lg font-medium text-[#13342A] dark:text-[#EEF2EE]">
+                    {item.title}
+                  </h3>
+                  <p className="text-xs text-[#525B54] dark:text-[#C5D1C7] leading-relaxed">
+                    {item.caption}
+                  </p>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
       </RoleGate>
 
-      {/* Team Assignment Selection Modal */}
+      {/* Team Assignment Selection Modal (sorted nearest-first via Haversine) */}
       {assignModalIncidentId && (
-        <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl max-w-md w-full p-6 space-y-4 shadow-xl">
+        <div
+          className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
+          onClick={() => setAssignModalIncidentId(null)}
+        >
+          <div
+            className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24362D] rounded-lg max-w-md w-full p-6 space-y-4 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-start justify-between">
               <div>
-                <h3 className="font-display text-xl font-semibold text-[#183D32] dark:text-[#EEF2EE]">
+                <h3 className="font-display text-xl font-medium text-[#13342A] dark:text-[#EEF2EE]">
                   Assign Rescue Team
                 </h3>
                 <p className="text-xs text-[#525B54] dark:text-[#A8B9A0] mt-0.5">
-                  Incident {assignModalIncidentId} · Prototype Dispatch
+                  Incident {assignModalIncidentId} · Sorted nearest squad first
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setAssignModalIncidentId(null)}
-                className="text-[#6B746D] hover:text-[#183D32] cursor-pointer"
+                aria-label="Close team assignment modal"
+                className="text-[#6B746D] hover:text-[#13342A] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="space-y-2 max-h-[260px] overflow-y-auto">
-              {rescueTeams.map((t) => {
+              {sortedTeamsForAssign.map(({ team: t, distanceKm }) => {
                 const op = deriveTeamOpStatus(t);
                 const selectedRow = assignTeamId === t.id;
                 return (
@@ -1362,31 +1589,36 @@ export const RescueCoordinationPage: React.FC = () => {
                     key={t.id}
                     type="button"
                     onClick={() => setAssignTeamId(t.id)}
-                    className={`w-full text-left p-3 rounded-lg border text-xs transition-colors cursor-pointer ${
+                    className={`w-full text-left p-3 rounded-md border text-xs transition-colors cursor-pointer ${
                       selectedRow
-                        ? 'bg-[#183D32] text-white border-[#183D32]'
-                        : 'bg-[#FAFAF7] dark:bg-[#101915] border-[#E7E8E1] dark:border-[#24362D] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128]'
+                        ? 'bg-[#13342A] text-white border-[#13342A]'
+                        : 'bg-[#F6F6F2] dark:bg-[#0E1512] border-[#E2E2DC] dark:border-[#24362D] hover:bg-[#EFEFE9] dark:hover:bg-[#1F3128]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold">{t.name}</span>
-                      <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${selectedRow ? 'bg-white/20 text-white' : TEAM_OP_STYLE[op]}`}>
+                      <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-sm ${selectedRow ? 'bg-white/20 text-white' : TEAM_OP_STYLE[op]}`}>
                         {op}
                       </span>
                     </div>
-                    <div className={`text-[11px] mt-0.5 ${selectedRow ? 'text-white/80' : 'text-[#525B54] dark:text-[#A8B9A0]'}`}>
-                      {deriveTeamCategory(t)} · {t.baseLocation} · {t.personnel} staff
+                    <div className={`text-[11px] mt-0.5 flex items-center justify-between gap-2 ${selectedRow ? 'text-white/80' : 'text-[#525B54] dark:text-[#A8B9A0]'}`}>
+                      <span className="truncate">{deriveTeamCategory(t)} · {t.baseLocation}</span>
+                      {distanceKm !== null && (
+                        <span className="font-mono tabular-nums shrink-0 font-semibold">
+                          {distanceKm.toFixed(1)} km
+                        </span>
+                      )}
                     </div>
                   </button>
                 );
               })}
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E7E8E1] dark:border-[#24362D]">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E2E2DC] dark:border-[#24362D]">
               <button
                 type="button"
                 onClick={() => setAssignModalIncidentId(null)}
-                className="px-3.5 py-2 rounded-lg border border-[#DCDAD0] dark:border-[#2A3F34] text-xs font-medium cursor-pointer"
+                className="px-3.5 py-2 rounded-md border border-[#E2E2DC] dark:border-[#2A3F34] text-xs font-medium cursor-pointer"
               >
                 Cancel
               </button>
@@ -1394,7 +1626,7 @@ export const RescueCoordinationPage: React.FC = () => {
                 type="button"
                 disabled={!assignTeamId}
                 onClick={handleConfirmAssignTeam}
-                className="px-4 py-2 rounded-lg bg-[#183D32] disabled:opacity-45 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                className="px-4 py-2 rounded-md bg-[#13342A] disabled:opacity-45 text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
               >
                 Continue <ArrowRight className="w-3.5 h-3.5" />
               </button>
@@ -1405,14 +1637,20 @@ export const RescueCoordinationPage: React.FC = () => {
 
       {/* Explicit Action Confirmation Modal */}
       {pendingConfirm && (
-        <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl max-w-md w-full p-6 space-y-4 shadow-xl">
+        <div
+          className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
+          onClick={() => setPendingConfirm(null)}
+        >
+          <div
+            className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24362D] rounded-lg max-w-md w-full p-6 space-y-4 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-start gap-3">
-              <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${pendingConfirm.danger ? 'bg-[#FEE2E2] text-[#D94343]' : 'bg-[#F0EDE5] text-[#183D32]'}`}>
+              <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${pendingConfirm.danger ? 'bg-[#FBF2F2] text-[#A62828]' : 'bg-[#EFEFE9] text-[#13342A]'}`}>
                 <AlertTriangle className="w-4 h-4" />
               </div>
-              <div className="space-y-1">
-                <h3 className="font-display text-lg font-semibold text-[#183D32] dark:text-[#EEF2EE]">
+              <div className="space-y-1 flex-1">
+                <h3 className="font-display text-lg font-medium text-[#13342A] dark:text-[#EEF2EE]">
                   {pendingConfirm.title}
                 </h3>
                 <p className="text-xs text-[#525B54] dark:text-[#C5D1C7] leading-relaxed">
@@ -1420,19 +1658,31 @@ export const RescueCoordinationPage: React.FC = () => {
                 </p>
               </div>
             </div>
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E7E8E1] dark:border-[#24362D]">
+            {pendingConfirm.allowNote && (
+              <label className="block text-[11px] font-medium text-[#525B54] dark:text-[#A8B9A0] space-y-1">
+                <span>Operator Dispatch Note (optional)</span>
+                <textarea
+                  rows={2}
+                  value={confirmNote}
+                  onChange={(e) => setConfirmNote(e.target.value)}
+                  placeholder="e.g. 2 motorboats launched with medical kit and life jackets"
+                  className="w-full px-3 py-2 text-xs rounded-md bg-[#F6F6F2] dark:bg-[#0E1512] border border-[#E2E2DC] dark:border-[#2A3F34] text-[#13342A] dark:text-[#EEF2EE] resize-none"
+                />
+              </label>
+            )}
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E2E2DC] dark:border-[#24362D]">
               <button
                 type="button"
                 onClick={() => setPendingConfirm(null)}
-                className="px-3.5 py-2 rounded-lg border border-[#DCDAD0] dark:border-[#2A3F34] text-xs font-medium cursor-pointer"
+                className="px-3.5 py-2 rounded-md border border-[#E2E2DC] dark:border-[#2A3F34] text-xs font-medium cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                onClick={pendingConfirm.onConfirm}
-                className={`px-4 py-2 rounded-lg text-white text-xs font-semibold cursor-pointer ${
-                  pendingConfirm.danger ? 'bg-[#D94343] hover:bg-[#B83232]' : 'bg-[#183D32] hover:bg-[#244B3B]'
+                onClick={() => pendingConfirm.onConfirm(confirmNote)}
+                className={`px-4 py-2 rounded-md text-white text-xs font-medium cursor-pointer ${
+                  pendingConfirm.danger ? 'bg-[#A62828] hover:bg-[#8B1F1F]' : 'bg-[#13342A] hover:bg-[#1D4B3D]'
                 }`}
               >
                 {pendingConfirm.confirmLabel}

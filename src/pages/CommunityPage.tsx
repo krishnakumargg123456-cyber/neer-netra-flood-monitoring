@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Plus,
   Map as MapIcon,
@@ -26,9 +26,14 @@ import {
   FileText,
   Info,
   Activity,
+  Download,
+  RefreshCw,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import { CommunityUpdatesMap } from '../components/CommunityUpdatesMap';
+import { SafeImage } from '../components/ui/Shared';
+import { PHOTO_ASSETS } from '../data/neernetraData';
+import { apiRequest } from '../data/apiClient';
 import type { CommunityReport } from '../types';
 
 type FilterTab =
@@ -126,6 +131,9 @@ export const CommunityPage: React.FC = () => {
     upvoteCommunityReport,
     flagCommunityReport,
     toggleFollowLocation,
+    setActiveModule,
+    backendStatus,
+    sseConnected,
   } = usePlatform();
 
   const canModerate = role === 'Authority' || role === 'Admin';
@@ -135,6 +143,9 @@ export const CommunityPage: React.FC = () => {
   const [filterTab, setFilterTab] = useState<FilterTab>('All Updates');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<SortMode>('Latest');
+  const [syncing, setSyncing] = useState(false);
+  const [lastSyncText, setLastSyncText] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   // Modals
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
@@ -145,7 +156,11 @@ export const CommunityPage: React.FC = () => {
   const [flagOpen, setFlagOpen] = useState(false);
   const [flagReason, setFlagReason] = useState('Outdated or inaccurate water level / location');
 
-  // Local Report Form State
+  // Local Report Form State (IST local datetime string instead of UTC)
+  const getNowIstDateTimeLocal = () => {
+    const d = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+    return d.toISOString().slice(0, 16);
+  };
   const [rCategory, setRCategory] = useState<CommunityReport['category']>('Water Level Update');
   const [rTitle, setRTitle] = useState('');
   const [rDescription, setRDescription] = useState('');
@@ -155,9 +170,7 @@ export const CommunityPage: React.FC = () => {
   const [rBasinId, setRBasinId] = useState('kosi');
   const [rLat, setRLat] = useState<string>('');
   const [rLng, setRLng] = useState<string>('');
-  const [rObservedAt, setRObservedAt] = useState<string>(() =>
-    new Date().toISOString().slice(0, 16)
-  );
+  const [rObservedAt, setRObservedAt] = useState<string>(() => getNowIstDateTimeLocal());
   const [rPeople, setRPeople] = useState<string>('');
   const [rPhotoDataUrl, setRPhotoDataUrl] = useState<string | undefined>(undefined);
   const [rPhotoError, setRPhotoError] = useState<string | null>(null);
@@ -173,12 +186,61 @@ export const CommunityPage: React.FC = () => {
   const [aDistricts, setADistricts] = useState('');
   const [aLocations, setALocations] = useState('');
   const [aValidity, setAValidity] = useState('Next 24 hours');
-  const [aAuthority, setAAuthority] = useState('District Disaster Management Authority (Demo)');
+  const [aAuthority, setAAuthority] = useState('District Disaster Management Authority');
   const [aBasinId, setABasinId] = useState('kosi');
 
   const notify = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 4500);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 4500);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSubmitModalOpen(false);
+        setSelectedReportId(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const handleSyncReports = async () => {
+    setSyncing(true);
+    const res = await apiRequest<{ reports: CommunityReport[] }>('/api/v1/community', {
+      timeoutMs: 6000,
+    });
+    if (res.ok && res.data) {
+      const ts = `${res.data.reports.length} DB rows · ${res.latencyMs}ms`;
+      setLastSyncText(ts);
+      notify(`Community feed synced with SQLite (${ts}).`);
+    } else {
+      notify('Backend unreachable — displaying local cached community feed.');
+    }
+    setSyncing(false);
+  };
+
+  const handleExportCsv = () => {
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = ['id,category,title,location,basin_id,verification,upvotes,timestamp'];
+    for (const r of filteredReports) {
+      rows.push([r.id, r.category, r.title, r.location, r.basinId, r.verification, r.upvotes, r.timestamp].map(esc).join(','));
+    }
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'neernetra-community-reports.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+    notify(`Exported ${filteredReports.length} community reports to CSV.`);
   };
 
   // Stats (honestly labeled DEMO DATA)
@@ -302,6 +364,15 @@ export const CommunityPage: React.FC = () => {
     e.preventDefault();
     if (!rTitle.trim() || !rDescription.trim() || !rConsent) return;
     const locLabel = [rLocality.trim(), rDistrict.trim(), rState.trim()].filter(Boolean).join(', ');
+    const parsedLat = rLat.trim() !== '' ? Number(rLat) : NaN;
+    const parsedLng = rLng.trim() !== '' ? Number(rLng) : NaN;
+    const validCoords =
+      Number.isFinite(parsedLat) &&
+      Number.isFinite(parsedLng) &&
+      parsedLat >= -90 &&
+      parsedLat <= 90 &&
+      parsedLng >= -180 &&
+      parsedLng <= 180;
     const created = addCommunityReport({
       author: currentUser?.name || `${role} Contributor`,
       role: role === 'Responder' ? 'Volunteer' : 'Citizen',
@@ -313,11 +384,11 @@ export const CommunityPage: React.FC = () => {
       category: rCategory,
       title: rTitle.trim(),
       description: rDescription.trim(),
-      lat: rLat ? Number(rLat) : undefined,
-      lng: rLng ? Number(rLng) : undefined,
+      lat: validCoords ? parsedLat : undefined,
+      lng: validCoords ? parsedLng : undefined,
       photoDataUrl: rPhotoDataUrl,
       observedAt: rObservedAt,
-      peopleAffected: rPeople ? Number(rPeople) : undefined,
+      peopleAffected: rPeople ? Math.max(0, Math.round(Number(rPeople))) : undefined,
       severity: rCategory === 'Rescue Assistance' ? 'Critical' : rCategory === 'Road Blockage' ? 'High' : 'General',
     });
     setRTitle('');
@@ -376,64 +447,91 @@ export const CommunityPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* 1. Header */}
-      <header className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl p-5 sm:p-6 shadow-xs space-y-4">
+      <header className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24362D] rounded-lg p-5 sm:p-6 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
-          <div className="space-y-1.5 max-w-3xl">
-            <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#244B3B] dark:text-[#A8B9A0]">
-              Module 12 · Verified Announcements &amp; Local Reports
+          <div className="space-y-2 max-w-3xl">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#525B54] dark:text-[#A8B9A0]">
+              <button
+                type="button"
+                onClick={() => setActiveModule('home')}
+                className="hover:text-[#13342A] dark:hover:text-[#EEF2EE] cursor-pointer"
+              >
+                Home
+              </button>
+              <span className="text-[#B8B4A7] dark:text-[#3A4D43]">/</span>
+              <span className="text-[#13342A] dark:text-[#EEF2EE]">Community Updates</span>
+              <span className="mx-1 text-[#B8B4A7] dark:text-[#3A4D43]" aria-hidden="true">·</span>
+              <span
+                className={`px-2 py-0.5 rounded-sm text-[10.5px] font-mono ${
+                  backendStatus === 'online'
+                    ? 'bg-[#E9F3EC] dark:bg-[#1F352A] text-[#175132] dark:text-[#86EFAC]'
+                    : 'bg-[#F8F1E1] dark:bg-[#2B2312] text-[#7D5312] dark:text-[#FCD34D]'
+                }`}
+              >
+                {backendStatus === 'online'
+                  ? `SQLite + ${sseConnected ? 'SSE Live' : 'REST Ready'}${lastSyncText ? ` · ${lastSyncText}` : ''}`
+                  : 'Local Cache Mode'}
+              </span>
             </div>
-            <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#183D32] dark:text-[#EEF2EE] tracking-tight">
-              Community Updates
+            <h1 className="font-display text-3xl sm:text-4xl font-medium text-[#13342A] dark:text-[#EEF2EE] tracking-tight leading-[1.12]">
+              Community Updates &amp; Ground Reports
             </h1>
-            <p className="text-xs font-medium text-[#397B58] dark:text-[#86EFAC]">
-              One Community. Shared Awareness. Safer Communities.
-            </p>
             <p className="text-sm text-[#525B54] dark:text-[#C5D1C7] leading-relaxed">
-              Stay informed about local flood conditions, road accessibility, shelter availability and official emergency announcements.
+              Verified district advisories, crowdsourced water-level observations, roadblock flags, and shelter conditions synced to SQLite with moderator audit trails.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => setSubmitModalOpen(true)}
-              className="px-4 py-2.5 rounded-lg bg-[#183D32] hover:bg-[#244B3B] text-[#FAFAF7] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              disabled={syncing}
+              onClick={() => void handleSyncReports()}
+              className="px-3 py-2.5 rounded-md border border-[#E2E2DC] dark:border-[#2E483A] bg-[#F6F6F2] dark:bg-[#0E1512] hover:bg-[#EFEFE9] text-[#13342A] dark:text-[#EEF2EE] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
             >
-              <Plus className="w-4 h-4" />
-              Submit Local Report
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+              Sync DB
+            </button>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="px-3 py-2.5 rounded-md border border-[#E2E2DC] dark:border-[#2E483A] bg-[#F6F6F2] dark:bg-[#0E1512] hover:bg-[#EFEFE9] text-[#13342A] dark:text-[#EEF2EE] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              CSV
             </button>
             <button
               type="button"
               onClick={() => setWorkspaceTab('map')}
-              className="px-4 py-2.5 rounded-lg bg-[#F0EDE5] dark:bg-[#1F3128] hover:bg-[#E5E1D6] border border-[#DCDAD0] dark:border-[#2E483A] text-[#183D32] dark:text-[#EEF2EE] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2.5 rounded-md border border-[#E2E2DC] dark:border-[#2E483A] bg-white dark:bg-[#1F3128] hover:bg-[#EFEFE9] text-[#13342A] dark:text-[#EEF2EE] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
               <MapIcon className="w-4 h-4" />
-              View Community Map
+              Map
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubmitModalOpen(true)}
+              className="px-4 py-2.5 rounded-md bg-[#13342A] hover:bg-[#1D4B3D] text-[#F6F6F2] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              Submit Report
             </button>
           </div>
         </div>
 
-        {/* Compact Statistics */}
-        <div className="pt-3 border-t border-[#E7E8E1] dark:border-[#24362D] grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {/* 4-KPI Hairline Summary Bar */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 border border-[#E2E2DC] dark:border-[#24362D] rounded-lg bg-[#F6F6F2]/60 dark:bg-[#0E1512] divide-y lg:divide-y-0 lg:divide-x divide-[#E2E2DC] dark:divide-[#24362D]">
           {[
-            { label: 'Total Community Reports', value: stats.total },
-            { label: 'Verified Reports', value: stats.verified },
-            { label: 'Pending Reviews', value: stats.pending },
-            { label: 'Official Announcements', value: stats.official },
+            { label: 'Total Reports', value: stats.total, sub: 'Feed + announcements' },
+            { label: 'Verified', value: stats.verified, sub: 'Authority or community' },
+            { label: 'Pending Review', value: stats.pending, sub: 'Awaiting moderation' },
+            { label: 'Official Advisories', value: stats.official, sub: 'DDMA / Authority issued' },
           ].map((s) => (
-            <div
-              key={s.label}
-              className="px-3.5 py-2.5 rounded-lg bg-[#FAFAF7] dark:bg-[#101915] border border-[#E7E8E1] dark:border-[#24362D] flex items-center justify-between gap-2"
-            >
-              <div>
-                <div className="text-[11px] text-[#525B54] dark:text-[#A8B9A0]">{s.label}</div>
-                <div className="font-display text-2xl font-semibold text-[#183D32] dark:text-[#EEF2EE] tabular-nums">
-                  {s.value}
-                </div>
+            <div key={s.label} className="px-4 py-3">
+              <div className="text-[11px] font-medium text-[#525B54] dark:text-[#A8B9A0]">{s.label}</div>
+              <div className="font-mono text-2xl font-semibold text-[#13342A] dark:text-[#EEF2EE] tabular-nums">
+                {s.value}
               </div>
-              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#F0EDE5] dark:bg-[#1F3128] text-[#525B54] dark:text-[#A8B9A0] border border-[#DCDAD0] dark:border-[#2A3F34] dark:border-[#2E483A]">
-                DEMO DATA
-              </span>
+              <div className="text-[10.5px] text-[#6B746D] dark:text-[#8EA292]">{s.sub}</div>
             </div>
           ))}
         </div>
@@ -647,7 +745,7 @@ export const CommunityPage: React.FC = () => {
                             verifyCommunityReport(report.id, 'Rejected');
                             notify(`Report ${report.id} rejected.`);
                           }}
-                          className="text-[11px] font-semibold text-[#D94343] hover:underline cursor-pointer"
+                          className="text-[11px] font-semibold text-[#A62828] dark:text-[#FCA5A5] hover:underline cursor-pointer"
                         >
                           Reject
                         </button>
@@ -934,7 +1032,7 @@ export const CommunityPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => toggleFollowLocation(loc)}
-                        className="text-[10.5px] text-[#525B54] hover:text-[#D94343] cursor-pointer"
+                        className="text-[10.5px] text-[#525B54] hover:text-[#A62828] cursor-pointer"
                       >
                         Unfollow
                       </button>
@@ -969,12 +1067,70 @@ export const CommunityPage: React.FC = () => {
         </div>
       )}
 
+      {/* Community Field Network Context Strip */}
+      <section className="space-y-4 pt-2 border-t border-[#E2E2DC] dark:border-[#24362D]">
+        <h2 className="font-display text-2xl font-medium text-[#13342A] dark:text-[#EEF2EE]">
+          Community Reporting &amp; Verification Model
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {[
+            {
+              img: PHOTO_ASSETS.communityTable,
+              tag: 'Local Readiness',
+              title: 'Citizen & Ward Observations',
+              caption: 'Local volunteers log waterlogging depth, culvert damage, and ration availability directly from ward meetings.',
+            },
+            {
+              img: PHOTO_ASSETS.meshRelayVolunteers,
+              tag: 'Offline Relay',
+              title: 'Peer-to-Peer Verification',
+              caption: 'Every report enters Pending Review and can be upvoted, flagged, or corroborated by Authority moderators.',
+            },
+            {
+              img: PHOTO_ASSETS.alertSirenMast,
+              tag: 'Official Advisories',
+              title: 'CAP & DDMA Broadcasts',
+              caption: 'Verified Authority announcements are visually separated from crowdsourced observations to prevent rumors.',
+            },
+          ].map((item) => (
+            <article
+              key={item.title}
+              className="rounded-lg overflow-hidden border border-[#E2E2DC] dark:border-[#24362D] bg-white dark:bg-[#141E19] flex flex-col"
+            >
+              <div className="aspect-[16/10] w-full overflow-hidden border-b border-[#E2E2DC] dark:border-[#24362D]">
+                <SafeImage
+                  src={item.img}
+                  alt={item.title}
+                  className="w-full h-full object-cover"
+                  fallbackTitle={item.title}
+                />
+              </div>
+              <div className="p-4 space-y-1 flex-1">
+                <div className="text-[10.5px] font-mono uppercase tracking-[0.12em] text-[#525B54] dark:text-[#A8B9A0]">
+                  {item.tag}
+                </div>
+                <h3 className="font-display text-lg font-medium text-[#13342A] dark:text-[#EEF2EE]">
+                  {item.title}
+                </h3>
+                <p className="text-xs text-[#525B54] dark:text-[#C5D1C7] leading-relaxed">
+                  {item.caption}
+                </p>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
       {/* 6. Submit Local Report Modal */}
       {submitModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4 overflow-y-auto">
+        <div
+          className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => setSubmitModalOpen(false)}
+        >
           <form
             onSubmit={handleSubmitLocalReport}
-            className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl max-w-2xl w-full p-6 space-y-4 shadow-xl my-8 max-h-[92vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24362D] rounded-lg max-w-2xl w-full p-6 space-y-4 shadow-xl my-8 max-h-[92vh] overflow-y-auto"
           >
             <div className="flex items-start justify-between border-b border-[#E7E8E1] dark:border-[#24362D] pb-3">
               <div>
@@ -1109,7 +1265,7 @@ export const CommunityPage: React.FC = () => {
                     className="px-2.5 py-1.5 rounded bg-white dark:bg-[#16221C] border border-[#DCDAD0] dark:border-[#2A3F34] font-mono text-[11px]"
                   />
                 </div>
-                {locError && <div className="text-[11px] text-[#D94343]">{locError}</div>}
+                {locError && <div className="text-[11px] text-[#A62828]">{locError}</div>}
               </div>
 
               <div>
@@ -1140,7 +1296,7 @@ export const CommunityPage: React.FC = () => {
                   <span>{rPhotoDataUrl ? 'Photo selected (click to replace)' : 'Choose image file (JPG/PNG/WebP)'}</span>
                   <input type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
                 </label>
-                {rPhotoError && <p className="text-[11px] text-[#D94343] mt-1">{rPhotoError}</p>}
+                {rPhotoError && <p className="text-[11px] text-[#A62828] mt-1">{rPhotoError}</p>}
                 {rPhotoDataUrl && (
                   <img
                     src={rPhotoDataUrl}
@@ -1186,8 +1342,14 @@ export const CommunityPage: React.FC = () => {
 
       {/* 7. Report Details Modal */}
       {selectedReport && (
-        <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl max-w-2xl w-full p-6 space-y-4 shadow-xl my-8 max-h-[92vh] overflow-y-auto">
+        <div
+          className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => setSelectedReportId(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24362D] rounded-lg max-w-2xl w-full p-6 space-y-4 shadow-xl my-8 max-h-[92vh] overflow-y-auto"
+          >
             <div className="flex items-start justify-between gap-3 border-b border-[#E7E8E1] dark:border-[#24362D] pb-3">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -1307,7 +1469,7 @@ export const CommunityPage: React.FC = () => {
                       verifyCommunityReport(selectedReport.id, 'Rejected');
                       notify(`${selectedReport.id} rejected.`);
                     }}
-                    className="px-3 py-1.5 rounded bg-[#D94343] text-white text-xs font-semibold cursor-pointer"
+                    className="px-3 py-1.5 rounded bg-[#A62828] text-white text-xs font-semibold cursor-pointer"
                   >
                     Reject
                   </button>
@@ -1337,7 +1499,7 @@ export const CommunityPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setFlagOpen((v) => !v)}
-                  className="px-3 py-1.5 rounded-lg border border-[#FCA5A5] text-[#D94343] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg border border-[#E5BABA] text-[#A62828] dark:text-[#FCA5A5] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Flag className="w-3.5 h-3.5" />
                   Report Incorrect Information
@@ -1367,7 +1529,7 @@ export const CommunityPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => handleFlagSubmit(selectedReport.id)}
-                    className="px-3 py-1 rounded bg-[#D94343] text-white text-xs font-semibold cursor-pointer"
+                    className="px-3 py-1 rounded bg-[#A62828] text-white text-xs font-semibold cursor-pointer"
                   >
                     Submit Flag
                   </button>

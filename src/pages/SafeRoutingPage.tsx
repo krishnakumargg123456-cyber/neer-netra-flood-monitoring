@@ -22,6 +22,8 @@ import {
   Info,
   Compass,
   History,
+  Download,
+  CheckCircle2,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -40,6 +42,9 @@ import {
 } from '../components/SafeRoutingGISMap';
 import { ShelterDetailPanel } from '../components/ShelterDetailPanel';
 import { LiveOsrmRouteCard } from '../components/LiveOsrmRouteCard';
+import { SafeImage } from '../components/ui/Shared';
+import { PHOTO_ASSETS } from '../data/neernetraData';
+import { apiRequest, type OsrmRoutePayload } from '../data/apiClient';
 import {
   FACILITY_LABELS,
   QUICK_BASINS,
@@ -106,12 +111,32 @@ interface SelectedMapPoint {
 }
 
 export const SafeRoutingPage: React.FC = () => {
-  const { setActiveModule, alerts, basins, role, addActivityLog } = usePlatform();
+  const { setActiveModule, alerts, basins, role, addActivityLog, backendStatus, currentUser } =
+    usePlatform();
   const canModerate = role === 'Responder' || role === 'Authority' || role === 'Admin';
 
+  const mapSectionRef = useRef<HTMLElement | null>(null);
   const directorySectionRef = useRef<HTMLElement | null>(null);
   const routeSectionRef = useRef<HTMLElement | null>(null);
   const searchWrapRef = useRef<HTMLDivElement | null>(null);
+  const mapClickReqIdRef = useRef(0);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const [toastMsg, setToastMsg] = useState<{ text: string; tone: 'ok' | 'warn' } | null>(null);
+  const [osrmRoute, setOsrmRoute] = useState<OsrmRoutePayload | null>(null);
+  const [backendSyncedAt, setBackendSyncedAt] = useState<string | null>(null);
+
+  const showToast = useCallback((text: string, tone: 'ok' | 'warn' = 'ok') => {
+    setToastMsg({ text, tone });
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToastMsg(null), 4200);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   // Local editable copies of shelters & roads so authorized role updates persist cleanly in browser
   const [shelters, setShelters] = useState<EnhancedShelter[]>(() => {
@@ -233,7 +258,89 @@ export const SafeRoutingPage: React.FC = () => {
     return () => document.removeEventListener('mousedown', onDown);
   }, []);
 
-  // Debounced OSM Nominatim search across India
+  // Hydrate live road statuses & shelter verification/occupancy from SQLite backend
+  useEffect(() => {
+    if (backendStatus !== 'online') return;
+    let cancelled = false;
+    (async () => {
+      const [roadsRes, sheltersRes] = await Promise.all([
+        apiRequest<{
+          roads: { id: string; status: string; note: string }[];
+        }>('/api/v1/roads', { timeoutMs: 6000 }),
+        apiRequest<{
+          shelters: { id: string; occupied: number; capacity: number; verification: string }[];
+        }>('/api/v1/shelters/elevated', { timeoutMs: 6000 }),
+      ]);
+      if (cancelled) return;
+      if (roadsRes.ok && roadsRes.data?.roads?.length) {
+        const byId = new Map(roadsRes.data.roads.map((r) => [r.id, r]));
+        setRoads((prev) =>
+          prev.map((r) => {
+            const dbRow = byId.get(r.id);
+            if (!dbRow) return r;
+            const mappedStatus: RoadStatus =
+              dbRow.status === 'Clear'
+                ? 'Verified Clear'
+                : dbRow.status === 'Caution'
+                ? 'Caution'
+                : dbRow.status === 'Flood-Affected'
+                ? 'Flood-Affected'
+                : 'Unverified';
+            return {
+              ...r,
+              status: mappedStatus,
+              note: dbRow.note || r.note,
+              source: 'SQLite Road Conditions API',
+              lastVerified: 'Synced from backend DB',
+              provenance: mappedStatus === 'Unverified' ? 'UNVERIFIED' : 'VERIFIED',
+            };
+          })
+        );
+      }
+      if (sheltersRes.ok && sheltersRes.data?.shelters?.length) {
+        const byId = new Map(sheltersRes.data.shelters.map((s) => [s.id, s]));
+        setShelters((prev) =>
+          prev.map((s) => {
+            const dbRow = byId.get(s.id);
+            if (!dbRow) return s;
+            const verificationStatus: EnhancedShelter['verificationStatus'] =
+              dbRow.verification === 'Verified Shelter' || dbRow.verification === 'Verified'
+                ? 'Verified'
+                : dbRow.verification === 'Unverified'
+                ? 'Unverified'
+                : dbRow.verification === 'Reference Site'
+                ? 'Reference Site'
+                : 'Prototype Listing';
+            return {
+              ...s,
+              occupied: Number.isFinite(dbRow.occupied) ? dbRow.occupied : s.occupied,
+              verificationStatus,
+              provenance:
+                verificationStatus === 'Verified'
+                  ? 'VERIFIED'
+                  : verificationStatus === 'Unverified'
+                  ? 'UNVERIFIED'
+                  : s.provenance,
+            };
+          })
+        );
+      }
+      if (roadsRes.ok || sheltersRes.ok) {
+        setBackendSyncedAt(
+          new Date().toLocaleTimeString('en-IN', {
+            hour: '2-digit',
+            minute: '2-digit',
+            timeZone: 'Asia/Kolkata',
+          }) + ' IST'
+        );
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [backendStatus]);
+
+  // Debounced OSM Nominatim search across India (prefers backend cache when online)
   useEffect(() => {
     const q = searchQuery.trim();
     if (q.length < 2) {
@@ -248,7 +355,7 @@ export const SafeRoutingPage: React.FC = () => {
       setSearchLoading(true);
       setSearchError(null);
       try {
-        const res = await searchIndiaLocations(q, controller.signal);
+        const res = await searchIndiaLocations(q, controller.signal, backendStatus === 'online');
         setSearchResults(res);
       } catch (err) {
         if ((err as Error).name !== 'AbortError') {
@@ -263,7 +370,7 @@ export const SafeRoutingPage: React.FC = () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [searchQuery]);
+  }, [searchQuery, backendStatus]);
 
   // Local shelter & river matches for instant search
   const localMatches = useMemo(() => {
@@ -355,9 +462,10 @@ export const SafeRoutingPage: React.FC = () => {
     });
   }, [shelters]);
 
-  // Map click reverse-geocode & nearest river lookup
+  // Map click reverse-geocode & nearest river lookup with race-condition guard
   const handleMapClick = useCallback(
     async ({ lat, lng }: { lat: number; lng: number }) => {
+      const reqId = ++mapClickReqIdRef.current;
       setSelectedRoadId(null);
       setActiveShelterId(null);
       const nearest = rivers.length > 0 ? findNearestRiver(lat, lng, rivers) : null;
@@ -373,7 +481,8 @@ export const SafeRoutingPage: React.FC = () => {
         loading: true,
       });
 
-      const rev = await reverseGeocodeIndia(lat, lng);
+      const rev = await reverseGeocodeIndia(lat, lng, backendStatus === 'online');
+      if (reqId !== mapClickReqIdRef.current) return;
       const addr = extractAddressFields(rev);
       setSelectedMapPoint({
         lat,
@@ -387,7 +496,7 @@ export const SafeRoutingPage: React.FC = () => {
         loading: false,
       });
     },
-    [rivers]
+    [rivers, backendStatus]
   );
 
   // Choose search result
@@ -431,7 +540,7 @@ export const SafeRoutingPage: React.FC = () => {
     }
   };
 
-  // Authorized updates (persisted in localStorage + logged to PlatformContext)
+  // Authorized updates (persisted to SQLite backend when online + localStorage cache)
   const handleUpdateShelterVerification = (
     shelterId: string,
     verificationStatus: EnhancedShelter['verificationStatus'],
@@ -442,8 +551,13 @@ export const SafeRoutingPage: React.FC = () => {
         hour: '2-digit',
         minute: '2-digit',
         timeZone: 'Asia/Kolkata',
-      }) + ' IST · Session update';
-    const provenance = verificationStatus === 'Verified' ? 'VERIFIED' : verificationStatus === 'Unverified' ? 'UNVERIFIED' : 'DEMO DATA';
+      }) + ' IST · Updated';
+    const provenance =
+      verificationStatus === 'Verified'
+        ? 'VERIFIED'
+        : verificationStatus === 'Unverified'
+        ? 'UNVERIFIED'
+        : 'DEMO DATA';
 
     setShelters((prev) =>
       prev.map((s) =>
@@ -461,6 +575,57 @@ export const SafeRoutingPage: React.FC = () => {
       `Shelter ${shelterId} marked "${verificationStatus}"${note ? ` (${note})` : ''}`,
       'Safe Routing'
     );
+
+    if (backendStatus === 'online' && !shelterId.startsWith('REF-')) {
+      void apiRequest(`/api/v1/shelters/${encodeURIComponent(shelterId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          verification: verificationStatus,
+          actor: currentUser?.name || role,
+          role,
+        }),
+      }).then((res) => {
+        if (res.ok) {
+          showToast(`Shelter ${shelterId} saved to SQLite as "${verificationStatus}".`, 'ok');
+        } else {
+          showToast(`Saved locally (${res.error || 'backend sync failed'}).`, 'warn');
+        }
+      });
+    } else {
+      showToast(`Shelter ${shelterId} marked "${verificationStatus}" locally.`, 'ok');
+    }
+  };
+
+  const handleUpdateShelterOccupancy = (shelterId: string, occupied: number) => {
+    const ts =
+      new Date().toLocaleTimeString('en-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'Asia/Kolkata',
+      }) + ' IST · Occupancy updated';
+    setShelters((prev) =>
+      prev.map((s) => (s.id === shelterId ? { ...s, occupied, lastUpdated: ts } : s))
+    );
+    addActivityLog(`Shelter ${shelterId} occupancy set to ${occupied}`, 'Safe Routing');
+
+    if (backendStatus === 'online' && !shelterId.startsWith('REF-')) {
+      void apiRequest(`/api/v1/shelters/${encodeURIComponent(shelterId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          occupied,
+          actor: currentUser?.name || role,
+          role,
+        }),
+      }).then((res) => {
+        if (res.ok) {
+          showToast(`Shelter ${shelterId} occupancy (${occupied}) persisted to SQLite.`, 'ok');
+        } else {
+          showToast(`Occupancy saved locally (${res.error || 'sync failed'}).`, 'warn');
+        }
+      });
+    } else {
+      showToast(`Shelter ${shelterId} occupancy updated locally to ${occupied}.`, 'ok');
+    }
   };
 
   const handleUpdateRoadStatus = (roadId: string, status: RoadStatus) => {
@@ -469,7 +634,7 @@ export const SafeRoutingPage: React.FC = () => {
         hour: '2-digit',
         minute: '2-digit',
         timeZone: 'Asia/Kolkata',
-      }) + ' IST · Session update';
+      }) + ' IST · Updated';
     const verificationStatus: EnhancedRoadSegment['verificationStatus'] =
       status === 'Unverified' ? 'Unverified' : 'Verified Authority';
     const provenance = status === 'Unverified' ? 'UNVERIFIED' : 'VERIFIED';
@@ -487,6 +652,81 @@ export const SafeRoutingPage: React.FC = () => {
       // ignore
     }
     addActivityLog(`Road segment ${roadId} updated to "${status}"`, 'Safe Routing');
+
+    const serverStatus = status === 'Verified Clear' ? 'Clear' : status;
+    if (backendStatus === 'online') {
+      void apiRequest(`/api/v1/roads/${encodeURIComponent(roadId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status: serverStatus,
+          actor: currentUser?.name || role,
+          role,
+        }),
+      }).then((res) => {
+        if (res.ok) {
+          showToast(`Road ${roadId} saved to SQLite as "${status}".`, 'ok');
+        } else {
+          showToast(`Saved locally (${res.error || 'backend sync failed'}).`, 'warn');
+        }
+      });
+    } else {
+      showToast(`Road ${roadId} updated locally to "${status}".`, 'ok');
+    }
+  };
+
+  const handleExportCsv = () => {
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    if (directoryView === 'shelters') {
+      const rows = [
+        'id,name,kind,district,state,lat,lng,elevation_m,capacity,occupied,contact,verification_status,provenance',
+      ];
+      for (const { shelter: s } of filteredShelters) {
+        rows.push(
+          [
+            s.id,
+            s.name,
+            s.kind,
+            s.district,
+            s.state,
+            s.lat,
+            s.lng,
+            s.elevationM ?? '',
+            s.capacity ?? '',
+            s.occupied ?? '',
+            s.contact ?? '',
+            s.verificationStatus,
+            s.provenance,
+          ]
+            .map(esc)
+            .join(',')
+        );
+      }
+      const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'neernetra-shelters.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${filteredShelters.length} shelter records to CSV.`, 'ok');
+    } else {
+      const rows = ['id,name,location,basin_id,status,source,verification,note'];
+      for (const r of roads) {
+        rows.push(
+          [r.id, r.name, r.location, r.basinId, r.status, r.source, r.verificationStatus, r.note]
+            .map(esc)
+            .join(',')
+        );
+      }
+      const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'neernetra-road-conditions.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${roads.length} road segments to CSV.`, 'ok');
+    }
   };
 
   // Filtered shelters directory with real distance computation
@@ -586,29 +826,83 @@ export const SafeRoutingPage: React.FC = () => {
     setActiveShelterId(shelter.id);
     setDrawerShelterId(null);
     setFlyTarget({ lat: shelter.lat, lng: shelter.lng, zoom: 13.5, nonce: Date.now() });
-    window.scrollTo({ top: 180, behavior: 'smooth' });
+    mapSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
+
+  const highGroundCount = useMemo(
+    () => shelters.filter((s) => s.isHighGround).length,
+    [shelters]
+  );
+  const floodRoadCount = useMemo(
+    () => roads.filter((r) => r.status === 'Flood-Affected').length,
+    [roads]
+  );
+  const clearRoadCount = useMemo(
+    () => roads.filter((r) => r.status === 'Verified Clear').length,
+    [roads]
+  );
 
   return (
     <div className="space-y-10 pb-12">
+      {/* Inline toast notification */}
+      {toastMsg && (
+        <div
+          role="status"
+          className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-md border shadow-md text-xs font-medium flex items-center gap-2 ${
+            toastMsg.tone === 'ok'
+              ? 'bg-[#13342A] text-[#F6F6F2] border-[#1D4B3D]'
+              : 'bg-[#F8F1E1] text-[#7D5312] border-[#E0CFA4]'
+          }`}
+        >
+          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+          <span>{toastMsg.text}</span>
+          <button
+            type="button"
+            onClick={() => setToastMsg(null)}
+            aria-label="Dismiss notification"
+            className="opacity-75 hover:opacity-100 cursor-pointer ml-1"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* 1. PAGE HEADER */}
-      <section className="space-y-5 pb-6 border-b border-[#E7E8E1] dark:border-[#24362D]">
+      <section className="space-y-5 pb-6 border-b border-[#E2E2DC] dark:border-[#24362D]">
         <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-6">
-          <div className="max-w-3xl space-y-2">
-            <div className="text-xs font-medium text-[#525B54] dark:text-[#A8B9A0] tabular-nums">
-              Module 09
-              <span className="mx-2 text-[#B8B4A7] dark:text-[#3D5247]" aria-hidden="true">·</span>
-              <span>Flood-Risk-Aware Evacuation Assistance</span>
+          <div className="max-w-3xl space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#525B54] dark:text-[#A8B9A0]">
+              <button
+                type="button"
+                onClick={() => setActiveModule('home')}
+                className="hover:text-[#13342A] dark:hover:text-[#EEF2EE] cursor-pointer"
+              >
+                Home
+              </button>
+              <span className="text-[#B8B4A7] dark:text-[#3D5247]">/</span>
+              <span className="text-[#13342A] dark:text-[#EEF2EE]">Safe Routing &amp; Shelters</span>
+              <span className="mx-1 text-[#B8B4A7] dark:text-[#3D5247]" aria-hidden="true">·</span>
+              <span
+                className={`px-2 py-0.5 rounded-sm text-[10.5px] font-mono ${
+                  backendStatus === 'online'
+                    ? 'bg-[#E9F3EC] dark:bg-[#1F352A] text-[#175132] dark:text-[#86EFAC]'
+                    : 'bg-[#F8F1E1] dark:bg-[#2B2312] text-[#7D5312] dark:text-[#FCD34D]'
+                }`}
+              >
+                {backendStatus === 'online'
+                  ? `SQLite + OSRM Sync${backendSyncedAt ? ` · ${backendSyncedAt}` : ''}`
+                  : 'Local Cache Mode'}
+              </span>
             </div>
-            <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-semibold text-[#183D32] dark:text-[#EEF2EE] tracking-tight leading-tight">
+            <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-medium text-[#13342A] dark:text-[#EEF2EE] tracking-tight leading-[1.12]">
               Safe Routing &amp; Emergency Shelters
             </h1>
             <p className="text-base sm:text-lg font-medium text-[#244B3B] dark:text-[#A8B9A0]">
-              Find designated safe locations. Understand road conditions. Make informed decisions.
+              Find designated shelters. Inspect road conditions. Plot live OSRM corridors.
             </p>
             <p className="text-sm text-[#525B54] dark:text-[#C5D1C7] leading-relaxed max-w-2xl">
-              Explore shelter information, elevation references and reported road conditions through
-              NeerNetra&apos;s geographic assistance platform.
+              Explore shelter references, Copernicus GLO-90 elevation transects, and reported road
+              conditions backed by SQLite persistence and live OpenStreetMap routing.
             </p>
           </div>
 
@@ -617,7 +911,7 @@ export const SafeRoutingPage: React.FC = () => {
               type="button"
               onClick={() => requestUserLocation(false)}
               disabled={gpsStatus === 'locating'}
-              className="px-4 py-2.5 text-sm font-medium rounded-lg border border-[#E7E8E1] dark:border-[#2E4539] bg-white dark:bg-[#16221C] text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-60"
+              className="px-4 py-2.5 text-sm font-medium rounded-md border border-[#E2E2DC] dark:border-[#2E4539] bg-white dark:bg-[#141E19] text-[#13342A] dark:text-[#EEF2EE] hover:bg-[#EFEFE9] dark:hover:bg-[#1F3128] transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-60"
             >
               {gpsStatus === 'locating' ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -631,7 +925,7 @@ export const SafeRoutingPage: React.FC = () => {
               onClick={() =>
                 directorySectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
               }
-              className="px-4 py-2.5 text-sm font-medium rounded-lg bg-[#183D32] text-[#FAFAF7] hover:bg-[#244B3B] transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer"
+              className="px-4 py-2.5 text-sm font-medium rounded-md bg-[#13342A] text-[#F6F6F2] hover:bg-[#1E4A3D] transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer"
             >
               <ShieldCheck className="w-4 h-4" />
               Explore Shelters
@@ -639,11 +933,61 @@ export const SafeRoutingPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveModule('sos')}
-              className="px-4 py-2.5 text-sm font-medium rounded-lg bg-[#D94343] text-white hover:bg-[#B91C1C] transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer"
+              className="px-4 py-2.5 text-sm font-medium rounded-md bg-[#A62828] text-white hover:bg-[#8B1F1F] transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer"
             >
               <AlertOctagon className="w-4 h-4" />
               Emergency SOS
             </button>
+          </div>
+        </div>
+
+        {/* 4-KPI Hairline Summary Bar */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 border border-[#E2E2DC] dark:border-[#24362D] rounded-lg bg-white dark:bg-[#141E19] divide-y lg:divide-y-0 lg:divide-x divide-[#E2E2DC] dark:divide-[#24362D]">
+          <div className="px-4 py-3">
+            <div className="text-[11px] font-medium text-[#525B54] dark:text-[#A8B9A0]">
+              Shelters &amp; Medical
+            </div>
+            <div className="mt-0.5 font-mono tabular-nums text-xl font-semibold text-[#13342A] dark:text-[#EEF2EE]">
+              {shelters.length}
+            </div>
+            <div className="text-[11px] text-[#525B54] dark:text-[#96A69A]">
+              {shelters.filter((s) => s.kind === 'Medical Facility').length} tertiary medical refs
+            </div>
+          </div>
+          <div className="px-4 py-3">
+            <div className="text-[11px] font-medium text-[#525B54] dark:text-[#A8B9A0]">
+              High-Ground Sites
+            </div>
+            <div className="mt-0.5 font-mono tabular-nums text-xl font-semibold text-[#13342A] dark:text-[#EEF2EE]">
+              {highGroundCount}
+            </div>
+            <div className="text-[11px] text-[#525B54] dark:text-[#96A69A]">
+              Elevation ≥ 55 m MSL reference
+            </div>
+          </div>
+          <div className="px-4 py-3">
+            <div className="text-[11px] font-medium text-[#525B54] dark:text-[#A8B9A0]">
+              Road Segments
+            </div>
+            <div className="mt-0.5 font-mono tabular-nums text-xl font-semibold text-[#13342A] dark:text-[#EEF2EE]">
+              {clearRoadCount} clear · <span className="text-[#A62828] dark:text-[#FCA5A5]">{floodRoadCount} flood</span>
+            </div>
+            <div className="text-[11px] text-[#525B54] dark:text-[#96A69A]">
+              {roads.length} monitored approach corridors
+            </div>
+          </div>
+          <div className="px-4 py-3">
+            <div className="text-[11px] font-medium text-[#525B54] dark:text-[#A8B9A0]">
+              OSRM Live Route
+            </div>
+            <div className="mt-0.5 font-mono tabular-nums text-xl font-semibold text-[#13342A] dark:text-[#EEF2EE]">
+              {osrmRoute ? `${osrmRoute.distance_km} km` : 'Ready'}
+            </div>
+            <div className="text-[11px] text-[#525B54] dark:text-[#96A69A]">
+              {osrmRoute
+                ? `~${osrmRoute.est_drive_min} min drive · plotted`
+                : 'Select origin & compute below'}
+            </div>
           </div>
         </div>
 
@@ -658,6 +1002,22 @@ export const SafeRoutingPage: React.FC = () => {
               onChange={(e) => {
                 setSearchQuery(e.target.value);
                 setSearchDropdownOpen(true);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  setSearchDropdownOpen(false);
+                } else if (e.key === 'Enter') {
+                  e.preventDefault();
+                  if (localMatches.shelters.length > 0) {
+                    handleSelectShelterOnMap(localMatches.shelters[0]);
+                    setSearchDropdownOpen(false);
+                  } else if (searchResults.length > 0) {
+                    handleSelectNominatim(searchResults[0]);
+                  } else if (localMatches.basins.length > 0) {
+                    handleSelectBasin(localMatches.basins[0].id);
+                    setSearchDropdownOpen(false);
+                  }
+                }
               }}
               placeholder="Search state, district, block, village, PIN code, shelter, river, or coordinates…"
               aria-label="Search locations across India"
@@ -887,7 +1247,7 @@ export const SafeRoutingPage: React.FC = () => {
       </section>
 
       {/* 2. MAIN: LARGE INTERACTIVE INDIA GIS MAP + SIDEBAR */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <section ref={mapSectionRef} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-8 space-y-3">
           <SafeRoutingGISMap
             baseMap={baseMap}
@@ -903,6 +1263,17 @@ export const SafeRoutingPage: React.FC = () => {
             originPoint={originPoint}
             destinationShelter={destinationShelter}
             routeAssessment={routeAssessment}
+            osrmRouteCoords={osrmRoute?.coordinates ?? null}
+            osrmRouteMeta={
+              osrmRoute
+                ? {
+                    label: osrmRoute.target_shelter?.name || 'Elevated Shelter',
+                    provider: `${osrmRoute.distance_km} km · ${osrmRoute.provider}`,
+                    isFallback: osrmRoute.sourceState === 'fallback',
+                  }
+                : null
+            }
+            onClearOsrmRoute={() => setOsrmRoute(null)}
             flyTarget={flyTarget}
             userGpsPoint={userGps}
             gpsRadiusKm={userGps && gpsRadiusKm > 0 ? gpsRadiusKm : null}
@@ -1101,20 +1472,24 @@ export const SafeRoutingPage: React.FC = () => {
             </div>
             <div className="grid grid-cols-1 gap-2 text-xs text-[#242824] dark:text-[#C5D1C7]">
               <div className="flex items-center gap-2.5">
-                <span className="w-6 h-1 rounded-full bg-[#15803D] shrink-0" aria-hidden="true" />
+                <span className="w-6 h-1 rounded-sm bg-[#175132] shrink-0" aria-hidden="true" />
                 <span>Verified Clear</span>
               </div>
               <div className="flex items-center gap-2.5">
-                <span className="w-6 h-1 rounded-full bg-[#E99A38] shrink-0" aria-hidden="true" />
+                <span className="w-6 h-1 rounded-sm bg-[#7D5312] shrink-0" aria-hidden="true" />
                 <span>Caution / Restricted</span>
               </div>
               <div className="flex items-center gap-2.5">
-                <span className="w-6 h-1 rounded-full bg-[#D94343] shrink-0" aria-hidden="true" />
+                <span className="w-6 h-1 rounded-sm bg-[#A62828] shrink-0" aria-hidden="true" />
                 <span>Reported Flood-Affected</span>
               </div>
               <div className="flex items-center gap-2.5">
-                <span className="w-6 border-t-2 border-dashed border-[#64748B] shrink-0" aria-hidden="true" />
+                <span className="w-6 border-t-2 border-dashed border-[#52606D] shrink-0" aria-hidden="true" />
                 <span>Unverified (never assume safe)</span>
+              </div>
+              <div className="flex items-center gap-2.5 pt-1">
+                <span className="w-6 h-1 rounded-sm bg-[#13342A] shrink-0" aria-hidden="true" />
+                <span>Live OSRM Road Route (computed below)</span>
               </div>
               <div className="flex items-center gap-2.5 pt-1">
                 <span className="w-3.5 h-3.5 rounded-full bg-[#183D32] border-2 border-[#FAFAF7] shadow-xs shrink-0" aria-hidden="true" />
@@ -1145,8 +1520,16 @@ export const SafeRoutingPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
+              onClick={handleExportCsv}
+              className="px-3.5 py-2.5 text-sm font-medium rounded-md border border-[#E2E2DC] dark:border-[#2E4539] bg-white dark:bg-[#141E19] text-[#13342A] dark:text-[#EEF2EE] hover:bg-[#EFEFE9] dark:hover:bg-[#1F3128] transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <Download className="w-4 h-4" />
+              Export CSV
+            </button>
+            <button
+              type="button"
               onClick={() => requestUserLocation(true)}
-              className="px-4 py-2.5 text-sm font-medium rounded-lg bg-[#183D32] text-[#FAFAF7] hover:bg-[#244B3B] transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              className="px-4 py-2.5 text-sm font-medium rounded-md bg-[#13342A] text-[#F6F6F2] hover:bg-[#1E4A3D] transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap"
             >
               <LocateFixed className="w-4 h-4" />
               Find Nearby Shelters
@@ -1381,7 +1764,7 @@ export const SafeRoutingPage: React.FC = () => {
                         type="button"
                         onClick={() => {
                           handleSelectRoadOnMap(road);
-                          window.scrollTo({ top: 180, behavior: 'smooth' });
+                          mapSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                         }}
                         className="text-[#183D32] dark:text-[#A8B9A0] font-medium hover:underline cursor-pointer"
                       >
@@ -1489,8 +1872,8 @@ export const SafeRoutingPage: React.FC = () => {
                       : routeAssessment.status === 'CAUTION'
                       ? 'text-[#B45309] dark:text-[#FCD34D]'
                       : routeAssessment.status === 'FLOOD-AFFECTED'
-                      ? 'text-[#D94343] dark:text-[#FCA5A5]'
-                      : 'text-[#64748B] dark:text-[#94A3B8]'
+                      ? 'text-[#A62828] dark:text-[#FCA5A5]'
+                      : 'text-[#52606D] dark:text-[#94A3B8]'
                   }`}
                 >
                   {routeAssessment.status}
@@ -1729,10 +2112,10 @@ export const SafeRoutingPage: React.FC = () => {
               <strong
                 className={
                   basinRiskRecord.riskLevel === 'High'
-                    ? 'text-[#D94343]'
+                    ? 'text-[#A62828] dark:text-[#FCA5A5]'
                     : basinRiskRecord.riskLevel === 'Moderate'
-                    ? 'text-[#B45309] dark:text-[#FCD34D]'
-                    : 'text-[#15803D] dark:text-[#86EFAC]'
+                    ? 'text-[#7D5312] dark:text-[#FCD34D]'
+                    : 'text-[#175132] dark:text-[#86EFAC]'
                 }
               >
                 {basinRiskRecord.riskLevel} Risk
@@ -1810,8 +2193,77 @@ export const SafeRoutingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Live OSRM Road Routing Card */}
-      <LiveOsrmRouteCard />
+      {/* Live OSRM Road Routing Card — synced bidirectionally with MapLibre */}
+      <LiveOsrmRouteCard
+        originPoint={originPoint}
+        shelters={shelters}
+        selectedShelterId={destShelterId}
+        onSelectShelterId={setDestShelterId}
+        onOriginChange={setOriginPoint}
+        onRouteComputed={setOsrmRoute}
+        onShowOnMap={() =>
+          mapSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        }
+      />
+
+      {/* Documentary Field Reference Strip */}
+      <section className="space-y-4 pt-4 border-t border-[#E2E2DC] dark:border-[#24362D]">
+        <div className="space-y-1">
+          <h2 className="font-display text-2xl font-medium text-[#13342A] dark:text-[#EEF2EE]">
+            Field Evacuation &amp; Terrain Context
+          </h2>
+          <p className="text-xs text-[#525B54] dark:text-[#A8B9A0]">
+            Real-world reference imagery illustrating elevated relief staging, gauge monitoring, and braided river basin topography.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {[
+            {
+              img: PHOTO_ASSETS.evacShelter,
+              title: 'Elevated Flood Relief Centres',
+              caption: 'Multi-purpose community shelters sited above historical high-flood marks with potable water and dry ration staging.',
+              tag: 'Shelter Staging',
+            },
+            {
+              img: PHOTO_ASSETS.fieldGauge,
+              title: 'Riverbank & Stage Telemetry',
+              caption: 'Approach roads near embankments are tagged Flood-Affected whenever water crosses warning markers or drains back up.',
+              tag: 'Corridor Screening',
+            },
+            {
+              img: PHOTO_ASSETS.brahmaputraAerial,
+              title: 'Active Basin Floodplain',
+              caption: 'Braided alluvial corridors like the Brahmaputra and Kosi shift rapidly during monsoon peaks — always cross-check DEM elevation.',
+              tag: 'Terrain Profile',
+            },
+          ].map((item) => (
+            <article
+              key={item.title}
+              className="rounded-lg overflow-hidden border border-[#E2E2DC] dark:border-[#24362D] bg-white dark:bg-[#141E19] flex flex-col"
+            >
+              <div className="aspect-[16/10] w-full overflow-hidden border-b border-[#E2E2DC] dark:border-[#24362D]">
+                <SafeImage
+                  src={item.img}
+                  alt={item.title}
+                  className="w-full h-full object-cover"
+                  fallbackTitle={item.title}
+                />
+              </div>
+              <div className="p-4 space-y-1.5 flex-1">
+                <div className="text-[10.5px] font-mono uppercase tracking-[0.12em] text-[#525B54] dark:text-[#A8B9A0]">
+                  {item.tag}
+                </div>
+                <h3 className="font-display text-lg font-medium text-[#13342A] dark:text-[#EEF2EE]">
+                  {item.title}
+                </h3>
+                <p className="text-xs text-[#525B54] dark:text-[#C5D1C7] leading-relaxed">
+                  {item.caption}
+                </p>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
 
       {/* 6. DATA TRANSPARENCY & CLOSING */}
       <section className="space-y-5 pt-4 border-t border-[#E7E8E1] dark:border-[#24362D]">
@@ -1867,6 +2319,7 @@ export const SafeRoutingPage: React.FC = () => {
         onViewOnMap={handleViewOnMapFromDrawer}
         onAssessRoute={handleAssessRouteFromDrawer}
         onUpdateShelterVerification={handleUpdateShelterVerification}
+        onUpdateShelterOccupancy={handleUpdateShelterOccupancy}
       />
     </div>
   );

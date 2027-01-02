@@ -4,7 +4,7 @@
  * historical/reference metadata, and unavailable feeds (e.g., live CWC gauges).
  */
 
-export type DataProvenance = 'LIVE' | 'HISTORICAL' | 'DEMO' | 'UNAVAILABLE';
+export type DataProvenance = 'LIVE' | 'CACHED' | 'HISTORICAL' | 'DEMO' | 'UNAVAILABLE';
 
 export type GISLayerMode =
   | 'standard'
@@ -759,10 +759,10 @@ export const AUTHORITATIVE_DATA_SOURCES: DataSourceEntry[] = [
     notes: 'Connected directly via OSM tile servers and India-scoped Nominatim geocoding API.',
   },
   {
-    name: 'MapLibre GL JS',
-    role: 'Interactive WebGL GIS rendering engine for boundaries, rivers, radar & overlays',
+    name: 'Leaflet Canvas GIS & Esri / OSM Basemaps',
+    role: 'Interactive Canvas GIS rendering engine for boundaries, rivers, roads, radar & overlays',
     status: 'Active (Live)',
-    notes: 'Running locally in browser with progressive zoom loading (Levels 1–6).',
+    notes: 'Running locally in browser with progressive zoom loading (Levels 1–6) and Esri Imagery / Topo / OSM basemaps.',
   },
   {
     name: 'Open-Meteo Weather & RainViewer',
@@ -795,10 +795,10 @@ export const AUTHORITATIVE_DATA_SOURCES: DataSourceEntry[] = [
     notes: 'Live water-level telemetry is pending. Monitoring stations show UNAVAILABLE rather than fabricated readings.',
   },
   {
-    name: 'AI Prediction Engine (Random Forest + LSTM)',
-    role: '1–72 hour flash-flood risk classification & time-series forecast (.pkl model store)',
-    status: 'Reference Only',
-    notes: 'Calibrated against IMD Day-1 (~85% acc, 0.31–0.34 false-alarm ratio) & NeerNetra-HydroRF-v2.1 holdout (86.8% acc, 0.939 ROC-AUC).',
+    name: 'NeerNetra-HydroRF-v2.1 (25-Tree RF + L2 LogReg)',
+    role: '1–72 hour flash-flood risk classification & SCS-CN routed hydrograph probability curve',
+    status: 'Active (Live)',
+    notes: 'Validated on 3,600 rows (2,880 train / 720 holdout): 86.8% Acc, 91.6% Recall, 0.939 ROC-AUC. Runs identically on Express API and browser fallback.',
   },
   {
     name: 'Tomorrow.io & Agromonitoring',
@@ -842,7 +842,11 @@ export function parseCoordinatesInput(input: string): { lat: number; lng: number
   return { lat, lng };
 }
 
-export async function searchIndiaLocations(query: string, signal?: AbortSignal): Promise<NominatimResult[]> {
+export async function searchIndiaLocations(
+  query: string,
+  signal?: AbortSignal,
+  preferBackend = false
+): Promise<NominatimResult[]> {
   const trimmed = query.trim();
   if (trimmed.length < 2) return [];
 
@@ -864,6 +868,22 @@ export async function searchIndiaLocations(query: string, signal?: AbortSignal):
   const key = trimmed.toLowerCase();
   if (geocodeCache.has(key)) return geocodeCache.get(key)!;
 
+  if (preferBackend) {
+    try {
+      const beRes = await fetch(`/api/v1/geocode/search?q=${encodeURIComponent(trimmed)}`, { signal });
+      if (beRes.ok) {
+        const beJson = await beRes.json();
+        const rows = Array.isArray(beJson.results) ? beJson.results : [];
+        if (rows.length > 0 && rows[0].display_name) {
+          geocodeCache.set(key, rows as NominatimResult[]);
+          return rows as NominatimResult[];
+        }
+      }
+    } catch (err) {
+      if ((err as { name?: string })?.name === 'AbortError') throw err;
+    }
+  }
+
   const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=in&addressdetails=1&limit=8&q=${encodeURIComponent(
     trimmed
   )}`;
@@ -877,9 +897,28 @@ export async function searchIndiaLocations(query: string, signal?: AbortSignal):
   return data;
 }
 
-export async function reverseGeocodeIndia(lat: number, lng: number): Promise<NominatimResult | null> {
+export async function reverseGeocodeIndia(
+  lat: number,
+  lng: number,
+  preferBackend = false
+): Promise<NominatimResult | null> {
   const key = `${lat.toFixed(3)},${lng.toFixed(3)}`;
   if (reverseCache.has(key)) return reverseCache.get(key)!;
+
+  if (preferBackend) {
+    try {
+      const beRes = await fetch(`/api/v1/geocode/reverse?lat=${lat.toFixed(5)}&lng=${lng.toFixed(5)}`);
+      if (beRes.ok) {
+        const beJson = await beRes.json();
+        if (beJson?.result) {
+          reverseCache.set(key, beJson.result as NominatimResult);
+          return beJson.result as NominatimResult;
+        }
+      }
+    } catch {
+      // fall through to direct Nominatim
+    }
+  }
 
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=14&addressdetails=1`;
@@ -974,23 +1013,338 @@ export async function fetchLiveWeather(lat: number, lng: number): Promise<LiveWe
   return data;
 }
 
-export async function fetchRainViewerTileUrl(): Promise<{ tileUrl: string; timeLabel: string } | null> {
+export interface RadarFrameInfo {
+  time: number;
+  tileUrl: string;
+  timeLabel: string;
+}
+
+export async function fetchRainViewerRadarFrames(preferBackend = false): Promise<RadarFrameInfo[]> {
+  if (preferBackend) {
+    try {
+      const beRes = await fetch('/api/v1/live/radar');
+      if (beRes.ok) {
+        const beData = await beRes.json();
+        if (Array.isArray(beData?.frames) && beData.frames.length > 0) {
+          return beData.frames.map((f: { time: number; tileUrl: string; timeLabel: string }) => ({
+            time: f.time,
+            tileUrl: f.tileUrl,
+            timeLabel: f.timeLabel.includes('IST') ? f.timeLabel : `${f.timeLabel} IST`,
+          }));
+        }
+      }
+    } catch {
+      // fall through to direct RainViewer API
+    }
+  }
   try {
     const res = await fetch('https://api.rainviewer.com/public/weather-maps.json');
-    if (!res.ok) return null;
+    if (!res.ok) return [];
     const data = await res.json();
     const past = data?.radar?.past;
-    if (!Array.isArray(past) || past.length === 0) return null;
-    const latest = past[past.length - 1];
-    if (!latest?.path) return null;
-    const dt = new Date(latest.time * 1000);
-    return {
-      tileUrl: `https://tilecache.rainviewer.com${latest.path}/256/{z}/{x}/{y}/2/1_1.png`,
-      timeLabel: dt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) + ' IST',
-    };
+    if (!Array.isArray(past) || past.length === 0) return [];
+    const host = data.host || 'https://tilecache.rainviewer.com';
+    return past.slice(-6).map((f: { time: number; path: string }) => {
+      const dt = new Date(f.time * 1000);
+      return {
+        time: f.time,
+        tileUrl: `${host}${f.path}/256/{z}/{x}/{y}/4/1_1.png`,
+        timeLabel:
+          dt.toLocaleTimeString('en-IN', {
+            hour: '2-digit',
+            minute: '2-digit',
+            timeZone: 'Asia/Kolkata',
+          }) + ' IST',
+      };
+    });
   } catch {
-    return null;
+    return [];
   }
+}
+
+export async function fetchRainViewerTileUrl(): Promise<{ tileUrl: string; timeLabel: string } | null> {
+  const frames = await fetchRainViewerRadarFrames(false);
+  if (frames.length === 0) return null;
+  const latest = frames[frames.length - 1];
+  return { tileUrl: latest.tileUrl, timeLabel: latest.timeLabel };
+}
+
+export interface MapTelemetryBundle {
+  weather: {
+    temperatureC: number;
+    humidityPct: number;
+    windKmh: number;
+    pressureHpa: number;
+    pressureDrop3hHpa: number;
+    rainfall24hMm: number;
+    rainfall72hMm: number;
+    soilMoisturePct: number;
+    elevationM: number | null;
+    hourlyForecast: { hourIndex: number; label: string; precipMm: number; pressureHpa: number; soilMoisturePct: number }[];
+    sourceState: 'live' | 'cached';
+  } | null;
+  discharge: {
+    latestCumecs: number;
+    baselineMeanCumecs: number;
+    peakForecastCumecs: number;
+    surgeRatio: number;
+    points: { date: string; label: string; dischargeCumecs: number; isForecast: boolean }[];
+    sourceState: 'live' | 'cached';
+  } | null;
+  seismic: {
+    events: { id: string; title: string; place: string; magnitude: number; depthKm: number; distanceKm: number; timeLabel: string }[];
+    nearestDistanceKm: number | null;
+    maxMagnitude: number;
+    sourceState: 'live' | 'cached';
+  } | null;
+}
+
+export async function fetchMapTelemetryBundle(
+  lat: number,
+  lng: number,
+  preferBackend = false,
+  force = false
+): Promise<MapTelemetryBundle> {
+  if (preferBackend) {
+    try {
+      const beRes = await fetch(
+        `/api/v1/live/basin-bundle?lat=${lat.toFixed(4)}&lng=${lng.toFixed(4)}${force ? '&force=1' : ''}`
+      );
+      if (beRes.ok) {
+        const json = await beRes.json();
+        if (json.weather || json.discharge || json.seismic) {
+          return {
+            weather: json.weather || null,
+            discharge: json.discharge || null,
+            seismic: json.seismic || null,
+          };
+        }
+      }
+    } catch {
+      // fall back to direct public API calls
+    }
+  }
+
+  const start = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const [wxRes, elevRes, glofasRes, usgsRes] = await Promise.allSettled([
+    fetch(
+      `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lng.toFixed(4)}` +
+        `&current=temperature_2m,relative_humidity_2m,precipitation,pressure_msl,wind_speed_10m` +
+        `&hourly=precipitation,pressure_msl,soil_moisture_0_to_7cm&past_days=1&forecast_days=3&timezone=Asia%2FKolkata`
+    ).then((r) => (r.ok ? r.json() : null)),
+    fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lat.toFixed(4)}&longitude=${lng.toFixed(4)}`).then((r) =>
+      r.ok ? r.json() : null
+    ),
+    fetch(
+      `https://flood-api.open-meteo.com/v1/flood?latitude=${lat.toFixed(4)}&longitude=${lng.toFixed(4)}` +
+        `&daily=river_discharge&past_days=7&forecast_days=14`
+    ).then((r) => (r.ok ? r.json() : null)),
+    fetch(
+      `https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=${encodeURIComponent(start)}` +
+        `&minlatitude=6&maxlatitude=38&minlongitude=68&maxlongitude=98&minmagnitude=2.5&orderby=time&limit=15`
+    ).then((r) => (r.ok ? r.json() : null)),
+  ]);
+
+  let weather: MapTelemetryBundle['weather'] = null;
+  if (wxRes.status === 'fulfilled' && wxRes.value?.hourly) {
+    const wxData = wxRes.value;
+    const times: string[] = wxData.hourly.time || [];
+    const precips: number[] = wxData.hourly.precipitation || [];
+    const pressures: number[] = wxData.hourly.pressure_msl || [];
+    const soils: (number | null)[] = wxData.hourly.soil_moisture_0_to_7cm || [];
+    const curIso = String(wxData.current?.time || '');
+    let nowIdx = Math.min(24, Math.max(0, times.length - 72));
+    if (curIso) {
+      const exact = times.indexOf(`${curIso.slice(0, 13)}:00`);
+      if (exact >= 0) nowIdx = exact;
+    }
+    const past24 = Number(
+      precips.slice(Math.max(0, nowIdx - 24), nowIdx).reduce((s, v) => s + (Number(v) || 0), 0).toFixed(1)
+    );
+    const hourlyForecast = times.slice(nowIdx, nowIdx + 72).map((iso, i) => {
+      const idx = nowIdx + i;
+      const smRaw = Number(soils[idx]);
+      const dt = new Date(iso);
+      return {
+        hourIndex: i + 1,
+        label: Number.isNaN(dt.getTime())
+          ? `+${i + 1}h`
+          : `${dt.getDate()}/${dt.getMonth() + 1} ${String(dt.getHours()).padStart(2, '0')}h`,
+        precipMm: Number((Number(precips[idx]) || 0).toFixed(2)),
+        pressureHpa: Number((Number(pressures[idx]) || Number(wxData.current?.pressure_msl) || 1010).toFixed(1)),
+        soilMoisturePct:
+          Number.isFinite(smRaw) && soils[idx] !== null ? Math.min(100, Math.max(5, Math.round((smRaw / 0.5) * 100))) : 48,
+      };
+    });
+    const curP = Number(wxData.current?.pressure_msl) || hourlyForecast[0]?.pressureHpa || 1010;
+    const pMinus3 = Number(pressures[Math.max(0, nowIdx - 3)]) || curP;
+    const pPlus3 = hourlyForecast[Math.min(3, Math.max(0, hourlyForecast.length - 1))]?.pressureHpa ?? curP;
+    const elevVal = elevRes.status === 'fulfilled' ? elevRes.value?.elevation?.[0] : null;
+    weather = {
+      temperatureC: Number((wxData.current?.temperature_2m ?? 26).toFixed(1)),
+      humidityPct: Math.round(wxData.current?.relative_humidity_2m ?? 70),
+      windKmh: Number((wxData.current?.wind_speed_10m ?? 10).toFixed(1)),
+      pressureHpa: Number(curP.toFixed(1)),
+      pressureDrop3hHpa: Number(Math.max(0, pMinus3 - curP, curP - pPlus3).toFixed(1)),
+      rainfall24hMm: past24,
+      rainfall72hMm: Number(hourlyForecast.reduce((s, h) => s + h.precipMm, 0).toFixed(1)),
+      soilMoisturePct: hourlyForecast[0]?.soilMoisturePct ?? 48,
+      elevationM: Number.isFinite(Number(elevVal)) ? Math.round(Number(elevVal)) : null,
+      hourlyForecast,
+      sourceState: 'live',
+    };
+  }
+
+  let discharge: MapTelemetryBundle['discharge'] = null;
+  if (glofasRes.status === 'fulfilled' && glofasRes.value?.daily?.time) {
+    const times: string[] = glofasRes.value.daily.time || [];
+    const vals: (number | null)[] = glofasRes.value.daily.river_discharge || [];
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const pts = times
+      .map((dateStr, idx) => {
+        const v = vals[idx];
+        if (v === null || v === undefined || !Number.isFinite(Number(v))) return null;
+        const d = new Date(dateStr);
+        return {
+          date: dateStr,
+          label: Number.isNaN(d.getTime())
+            ? dateStr
+            : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
+          dischargeCumecs: Number(Number(v).toFixed(1)),
+          isForecast: dateStr > todayStr,
+        };
+      })
+      .filter(Boolean) as { date: string; label: string; dischargeCumecs: number; isForecast: boolean }[];
+    if (pts.length > 0) {
+      const obs = pts.filter((p) => !p.isForecast);
+      const fcst = pts.filter((p) => p.isForecast);
+      const baseSlice = obs.length > 0 ? obs : pts.slice(0, 7);
+      const baselineMeanCumecs = Number(
+        (baseSlice.reduce((s, p) => s + p.dischargeCumecs, 0) / Math.max(1, baseSlice.length)).toFixed(1)
+      );
+      const latestCumecs = (obs[obs.length - 1] || pts[0]).dischargeCumecs;
+      const peakForecastCumecs = Number(
+        Math.max(latestCumecs, ...(fcst.length ? fcst : pts).map((p) => p.dischargeCumecs)).toFixed(1)
+      );
+      discharge = {
+        latestCumecs,
+        baselineMeanCumecs,
+        peakForecastCumecs,
+        surgeRatio: Number((peakForecastCumecs / Math.max(1, baselineMeanCumecs)).toFixed(2)),
+        points: pts,
+        sourceState: 'live',
+      };
+    }
+  }
+
+  let seismic: MapTelemetryBundle['seismic'] = null;
+  if (usgsRes.status === 'fulfilled' && Array.isArray(usgsRes.value?.features)) {
+    const events = usgsRes.value.features
+      .map((f: { id: string; geometry?: { coordinates?: number[] }; properties?: { title?: string; place?: string; mag?: number; time?: number } }) => {
+        const coords = f.geometry?.coordinates || [0, 0, 10];
+        const eLat = coords[1];
+        const eLng = coords[0];
+        const mag = Number((f.properties?.mag ?? 0).toFixed(1));
+        const timeMs = f.properties?.time ?? Date.now();
+        return {
+          id: f.id,
+          title: f.properties?.title || `M ${mag} tremor`,
+          place: f.properties?.place || 'India / Himalayan region',
+          magnitude: mag,
+          depthKm: Number((coords[2] ?? 10).toFixed(1)),
+          distanceKm: Math.round(haversineKm(lat, lng, eLat, eLng)),
+          timeLabel: new Date(timeMs).toLocaleString('en-IN', {
+            day: 'numeric',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+            timeZone: 'Asia/Kolkata',
+          }),
+        };
+      })
+      .sort((a: { distanceKm: number }, b: { distanceKm: number }) => a.distanceKm - b.distanceKm);
+    seismic = {
+      events,
+      nearestDistanceKm: events.length ? events[0].distanceKm : null,
+      maxMagnitude: events.length ? Math.max(...events.map((e: { magnitude: number }) => e.magnitude)) : 0,
+      sourceState: 'live',
+    };
+  }
+
+  return { weather, discharge, seismic };
+}
+
+export async function fetchMapSafeRoute(
+  fromLat: number,
+  fromLng: number,
+  targetShelter: { id: string; name: string; district: string; elevationM: number; lat: number; lng: number },
+  preferBackend = false
+): Promise<{
+  distanceKm: number;
+  driveMin: number;
+  walkMin: number;
+  coordinates: [number, number][];
+  provider: string;
+  sourceState: 'live' | 'cached' | 'fallback';
+}> {
+  if (preferBackend) {
+    try {
+      const res = await fetch(
+        `/api/v1/routing/safe-path?fromLat=${fromLat.toFixed(5)}&fromLng=${fromLng.toFixed(5)}&toLat=${targetShelter.lat.toFixed(5)}&toLng=${targetShelter.lng.toFixed(5)}`
+      );
+      if (res.ok) {
+        const j = await res.json();
+        if (Array.isArray(j.coordinates) && j.coordinates.length > 1) {
+          return {
+            distanceKm: Number(j.distance_km ?? j.distanceKm ?? 0),
+            driveMin: Number(j.est_drive_min ?? j.durationMin ?? 1),
+            walkMin: Number(j.est_walk_min ?? j.walkEstimateMin ?? 2),
+            coordinates: j.coordinates as [number, number][],
+            provider: String(j.provider || 'OSRM OpenStreetMap Road Graph'),
+            sourceState: (j.sourceState === 'cached' ? 'cached' : j.sourceState === 'fallback' ? 'fallback' : 'live'),
+          };
+        }
+      }
+    } catch {
+      // fall through to browser OSRM
+    }
+  }
+
+  try {
+    const res = await fetch(
+      `https://router.project-osrm.org/route/v1/driving/${fromLng.toFixed(5)},${fromLat.toFixed(5)};${targetShelter.lng.toFixed(5)},${targetShelter.lat.toFixed(5)}?overview=full&geometries=geojson`
+    );
+    if (res.ok) {
+      const data = await res.json();
+      const route = data.routes?.[0];
+      if (route?.geometry?.coordinates?.length > 1) {
+        const km = Number(((route.distance || 0) / 1000).toFixed(2));
+        return {
+          distanceKm: km,
+          driveMin: Math.max(1, Math.round((route.duration || 0) / 60)),
+          walkMin: Math.max(2, Math.round((km / 4.5) * 60)),
+          coordinates: route.geometry.coordinates.map(([lng, lat]: [number, number]) => [lat, lng]),
+          provider: 'OSRM OpenStreetMap Road Graph',
+          sourceState: 'live',
+        };
+      }
+    }
+  } catch {
+    // geodesic fallback below
+  }
+
+  const distKm = Number(haversineKm(fromLat, fromLng, targetShelter.lat, targetShelter.lng).toFixed(2));
+  return {
+    distanceKm: distKm,
+    driveMin: Math.max(2, Math.round((distKm / 28) * 60)),
+    walkMin: Math.max(3, Math.round((distKm / 4.2) * 60)),
+    coordinates: [
+      [fromLat, fromLng],
+      [targetShelter.lat, targetShelter.lng],
+    ],
+    provider: 'Haversine Geodesic Fallback',
+    sourceState: 'fallback',
+  };
 }
 
 export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {

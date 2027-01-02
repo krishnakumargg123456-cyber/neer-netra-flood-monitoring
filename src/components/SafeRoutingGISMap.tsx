@@ -48,6 +48,9 @@ interface SafeRoutingGISMapProps {
   originPoint: { lat: number; lng: number; label: string } | null;
   destinationShelter: EnhancedShelter | null;
   routeAssessment: RouteAssessmentResult | null;
+  osrmRouteCoords?: [number, number][] | null;
+  osrmRouteMeta?: { label: string; provider: string; isFallback?: boolean } | null;
+  onClearOsrmRoute?: () => void;
   flyTarget: RoutingMapFlyTarget | null;
   userGpsPoint: { lat: number; lng: number } | null;
   gpsRadiusKm: number | null;
@@ -187,6 +190,9 @@ export const SafeRoutingGISMap: React.FC<SafeRoutingGISMapProps> = ({
   originPoint,
   destinationShelter,
   routeAssessment,
+  osrmRouteCoords = null,
+  osrmRouteMeta = null,
+  onClearOsrmRoute,
   flyTarget,
   userGpsPoint,
   gpsRadiusKm,
@@ -286,6 +292,10 @@ export const SafeRoutingGISMap: React.FC<SafeRoutingGISMapProps> = ({
             data: { type: 'FeatureCollection', features: [] },
           },
           'assessment-route': {
+            type: 'geojson',
+            data: { type: 'FeatureCollection', features: [] },
+          },
+          'osrm-route': {
             type: 'geojson',
             data: { type: 'FeatureCollection', features: [] },
           },
@@ -412,10 +422,32 @@ export const SafeRoutingGISMap: React.FC<SafeRoutingGISMapProps> = ({
             source: 'assessment-route',
             layout: { 'line-cap': 'round', 'line-join': 'round' },
             paint: {
-              'line-color': ['coalesce', ['get', 'color'], '#64748B'],
-              'line-width': 3.5,
-              'line-dasharray': [2, 2],
-              'line-opacity': 0.9,
+              'line-color': ['coalesce', ['get', 'color'], '#52606D'],
+              'line-width': 3,
+              'line-dasharray': [2, 2.2],
+              'line-opacity': 0.72,
+            },
+          },
+          {
+            id: 'osrm-route-casing',
+            type: 'line',
+            source: 'osrm-route',
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+              'line-color': '#FFFFFF',
+              'line-width': 7.5,
+              'line-opacity': 0.92,
+            },
+          },
+          {
+            id: 'osrm-route-line',
+            type: 'line',
+            source: 'osrm-route',
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+              'line-color': ['coalesce', ['get', 'color'], '#13342A'],
+              'line-width': 4.4,
+              'line-opacity': 0.96,
             },
           },
           {
@@ -840,12 +872,49 @@ export const SafeRoutingGISMap: React.FC<SafeRoutingGISMapProps> = ({
 
     const lineColor =
       routeAssessment.status === 'VERIFIED CLEAR'
-        ? '#15803D'
+        ? '#175132'
         : routeAssessment.status === 'CAUTION'
-        ? '#E99A38'
+        ? '#7D5312'
         : routeAssessment.status === 'FLOOD-AFFECTED'
-        ? '#D94343'
-        : '#64748B';
+        ? '#A62828'
+        : '#52606D';
+
+    // Keep subtle corridor line only when no live OSRM road route is plotted
+    const hideAssessment = Array.isArray(osrmRouteCoords) && osrmRouteCoords.length >= 2;
+    src.setData({
+      type: 'FeatureCollection',
+      features: hideAssessment
+        ? []
+        : [
+            {
+              type: 'Feature',
+              geometry: {
+                type: 'LineString',
+                coordinates: [
+                  [originPoint.lng, originPoint.lat],
+                  [destinationShelter.lng, destinationShelter.lat],
+                ],
+              },
+              properties: { color: lineColor },
+            },
+          ],
+    });
+  }, [originPoint, destinationShelter, routeAssessment, osrmRouteCoords, ready]);
+
+  // Render REAL OSRM road geometry polyline and fit map bounds smoothly
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const src = map.getSource('osrm-route') as maplibregl.GeoJSONSource | undefined;
+    if (!src) return;
+
+    if (!osrmRouteCoords || osrmRouteCoords.length < 2) {
+      src.setData({ type: 'FeatureCollection', features: [] });
+      return;
+    }
+
+    const lineCoords = osrmRouteCoords.map(([latPt, lngPt]) => [lngPt, latPt] as [number, number]);
+    const color = osrmRouteMeta?.isFallback ? '#52606D' : '#13342A';
 
     src.setData({
       type: 'FeatureCollection',
@@ -854,16 +923,19 @@ export const SafeRoutingGISMap: React.FC<SafeRoutingGISMapProps> = ({
           type: 'Feature',
           geometry: {
             type: 'LineString',
-            coordinates: [
-              [originPoint.lng, originPoint.lat],
-              [destinationShelter.lng, destinationShelter.lat],
-            ],
+            coordinates: lineCoords,
           },
-          properties: { color: lineColor },
+          properties: { color },
         },
       ],
     });
-  }, [originPoint, destinationShelter, routeAssessment, ready]);
+
+    const bounds = lineCoords.reduce(
+      (b, coord) => b.extend(coord),
+      new maplibregl.LngLatBounds(lineCoords[0], lineCoords[0])
+    );
+    map.fitBounds(bounds, { padding: 64, maxZoom: 14, duration: 750 });
+  }, [osrmRouteCoords, osrmRouteMeta, ready]);
 
   // Origin pin marker
   useEffect(() => {
@@ -872,7 +944,7 @@ export const SafeRoutingGISMap: React.FC<SafeRoutingGISMapProps> = ({
     originMarkerRef.current?.remove();
     originMarkerRef.current = null;
     if (!originPoint) return;
-    const el = createPinElement('#E99A38', `Origin: ${originPoint.label}`, '#FFFFFF');
+    const el = createPinElement('#7D5312', `Origin: ${originPoint.label}`, '#FFFFFF');
     originMarkerRef.current = new maplibregl.Marker({ element: el })
       .setLngLat([originPoint.lng, originPoint.lat])
       .addTo(map);
@@ -1026,9 +1098,30 @@ export const SafeRoutingGISMap: React.FC<SafeRoutingGISMapProps> = ({
         </div>
       )}
       {geoError && (
-        <div className="absolute bottom-10 left-3 z-10 bg-[#FEF2F2] dark:bg-[#3B1616] border border-[#FECACA] dark:border-[#7F1D1D] rounded-lg px-3 py-1.5 flex items-center gap-2 text-xs text-[#991B1B] dark:text-[#FCA5A5]">
+        <div className="absolute bottom-10 left-3 z-10 bg-[#FBF2F2] dark:bg-[#3B1616] border border-[#E5BABA] dark:border-[#7F1D1D] rounded-lg px-3 py-1.5 flex items-center gap-2 text-xs text-[#A62828] dark:text-[#FCA5A5]">
           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
           {geoError}
+        </div>
+      )}
+      {osrmRouteCoords && osrmRouteCoords.length >= 2 && osrmRouteMeta && (
+        <div className="absolute bottom-10 right-3 z-10 bg-[#F6F6F2]/95 dark:bg-[#141E19]/95 backdrop-blur-sm border border-[#13342A]/30 dark:border-[#6EA888]/40 rounded-lg px-3 py-1.5 flex items-center gap-2.5 text-[11px] text-[#13342A] dark:text-[#EEF2EE] shadow-xs">
+          <span
+            className="w-4 h-1 rounded-xs shrink-0"
+            style={{ backgroundColor: osrmRouteMeta.isFallback ? '#52606D' : '#13342A' }}
+          />
+          <span className="font-medium truncate max-w-[200px]">{osrmRouteMeta.label}</span>
+          <span className="text-[10px] font-mono text-[#525B54] dark:text-[#A8B9A0]">
+            {osrmRouteMeta.provider}
+          </span>
+          {onClearOsrmRoute && (
+            <button
+              type="button"
+              onClick={onClearOsrmRoute}
+              className="text-[10.5px] font-medium underline hover:opacity-75 cursor-pointer"
+            >
+              Clear
+            </button>
+          )}
         </div>
       )}
     </div>

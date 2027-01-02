@@ -46,6 +46,7 @@ import {
   fetchSeismicBundle,
   fetchWeatherBundle,
   haversineKm,
+  reverseGeocodeLocation,
   searchLocationsIndia,
 } from './externalApis.mjs';
 import { generateFloodBriefing } from './aiAdvisor.mjs';
@@ -112,6 +113,13 @@ const VALID_PRIORITIES = new Set(['Critical', 'High', 'Medium', 'Low']);
 const VALID_VERIFICATIONS = new Set(['Verified Authority', 'Community Verified', 'Pending Review', 'Rejected']);
 const VALID_TEAM_OPS = new Set(['Available', 'Assigned', 'En Route', 'On Site', 'Unavailable', 'Deployed', 'Standby']);
 const VALID_ROAD_STATUSES = new Set(['Clear', 'Caution', 'Flood-Affected', 'Unverified']);
+const VALID_SHELTER_VERIFICATIONS = new Set([
+  'Verified Shelter',
+  'Verified',
+  'Prototype Listing',
+  'Reference Site',
+  'Unverified',
+]);
 
 function clampStr(val, maxLen, fallback = '') {
   const s = String(val ?? fallback).trim();
@@ -237,6 +245,24 @@ app.get('/api/v1/ml/model-info', (req, res) => {
     recentInferenceCount: db.prepare('SELECT COUNT(*) AS c FROM predictions').get().c,
     recentPredictions: recentPreds,
   });
+});
+
+app.get('/api/v1/predictions/history', (req, res) => {
+  const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 15));
+  const basinId = req.query.basinId ? clampStr(req.query.basinId, 40) : null;
+  const rows = basinId
+    ? db
+        .prepare(
+          'SELECT id, basin_id, lat, lng, model_version, risk_score_pct, rf_prob_pct, logistic_prob_pct, confidence_pct, tier, peak_hour, evacuation_window_min, created_at FROM predictions WHERE basin_id = ? ORDER BY created_at DESC LIMIT ?'
+        )
+        .all(basinId, limit)
+    : db
+        .prepare(
+          'SELECT id, basin_id, lat, lng, model_version, risk_score_pct, rf_prob_pct, logistic_prob_pct, confidence_pct, tier, peak_hour, evacuation_window_min, created_at FROM predictions ORDER BY created_at DESC LIMIT ?'
+        )
+        .all(limit);
+  const total = db.prepare('SELECT COUNT(*) AS c FROM predictions').get().c;
+  res.json({ total, count: rows.length, predictions: rows });
 });
 
 /* =====================================================================
@@ -467,8 +493,8 @@ app.get('/api/v1/live/basin-bundle', async (req, res) => {
   const lat = Number(req.query.lat);
   const lng = Number(req.query.lng);
   const force = req.query.force === '1';
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-    return res.status(400).json({ error: 'Valid lat and lng query parameters are required.' });
+  if (!isValidCoord(lat, lng)) {
+    return res.status(400).json({ error: 'Valid lat (-90..90) and lng (-180..180) query parameters are required.' });
   }
   const [wxRes, disRes, eqRes] = await Promise.allSettled([
     fetchWeatherBundle(lat, lng, force),
@@ -484,6 +510,41 @@ app.get('/api/v1/live/basin-bundle', async (req, res) => {
       discharge: disRes.status === 'rejected' ? disRes.reason?.message : null,
       seismic: eqRes.status === 'rejected' ? eqRes.reason?.message : null,
     },
+    latencyMs: Date.now() - req.startMs,
+  });
+});
+
+app.get('/api/v1/map/overview', (req, res) => {
+  const basins = db.prepare('SELECT * FROM basins').all().map(mapBasin);
+  const shelters = db.prepare('SELECT * FROM shelters').all().map(mapShelter);
+  const roads = db.prepare('SELECT * FROM road_segments').all().map(mapRoad);
+  const alerts = db.prepare("SELECT * FROM alerts WHERE status = 'Active' ORDER BY rowid DESC").all().map(mapAlert);
+  const sosRequests = db.prepare('SELECT * FROM sos_requests ORDER BY rowid DESC').all().map(mapSOS);
+  const rescueTeams = db.prepare('SELECT * FROM rescue_teams').all().map(mapTeam);
+  const geoDir = path.join(ROOT_DIR, 'public', 'data');
+  const geojsonLayers = fs.existsSync(geoDir)
+    ? fs.readdirSync(geoDir).map((name) => ({
+        name,
+        url: `/data/${name}`,
+        sizeKb: Math.round(fs.statSync(path.join(geoDir, name)).size / 1024),
+      }))
+    : [];
+
+  res.json({
+    basins,
+    shelters,
+    roads,
+    activeAlerts: alerts,
+    sosRequests,
+    rescueTeams,
+    model: {
+      version: getModelPublicInfo().modelVersion,
+      treeCount: getModelPublicInfo().treeCount,
+      accuracyPct: getModelPublicInfo().metrics.ensemble.accuracy,
+      rocAuc: getModelPublicInfo().metrics.ensemble.rocAuc,
+    },
+    geojsonLayers,
+    database: getDbStats(),
     latencyMs: Date.now() - req.startMs,
   });
 });
@@ -522,8 +583,23 @@ app.get('/api/v1/live/eonet', async (req, res) => {
 
 app.get('/api/v1/geocode/search', async (req, res) => {
   try {
-    const results = await searchLocationsIndia(req.query.q || '');
+    const q = clampStr(req.query.q, 120);
+    const results = await searchLocationsIndia(q);
     res.json({ count: results.length, results });
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.get('/api/v1/geocode/reverse', async (req, res) => {
+  const lat = Number(req.query.lat);
+  const lng = Number(req.query.lng);
+  if (!isValidCoord(lat, lng)) {
+    return res.status(400).json({ error: 'Valid lat and lng query parameters are required.' });
+  }
+  try {
+    const result = await reverseGeocodeLocation(lat, lng);
+    res.json({ result });
   } catch (err) {
     res.status(502).json({ error: err.message });
   }
@@ -561,11 +637,17 @@ app.post('/api/v1/sos/beacon', (req, res) => {
   const id = requestedId && !idExists
     ? requestedId
     : `SOS-${Math.floor(9100 + Math.random() * 899)}-${Date.now().toString(36).slice(-2).toUpperCase()}`;
-  const rawLat = Number(body.lat ?? 26.185);
-  const rawLng = Number(body.lng ?? 91.745);
-  const lat = isValidCoord(rawLat, rawLng) ? rawLat : 26.185;
-  const lng = isValidCoord(rawLat, rawLng) ? rawLng : 91.745;
-  const batteryPct = Math.min(100, Math.max(0, Math.round(Number(body.batteryPct ?? 50))));
+  const rawLat = Number(body.lat);
+  const rawLng = Number(body.lng);
+  const hasRealCoords =
+    Number.isFinite(rawLat) &&
+    Number.isFinite(rawLng) &&
+    (rawLat !== 0 || rawLng !== 0) &&
+    isValidCoord(rawLat, rawLng);
+  const lat = hasRealCoords ? rawLat : 26.185;
+  const lng = hasRealCoords ? rawLng : 91.745;
+  const rawBatt = Number(body.batteryPct);
+  const batteryPct = Number.isFinite(rawBatt) && rawBatt >= 0 ? Math.min(100, Math.round(rawBatt)) : 50;
   const priority = VALID_PRIORITIES.has(body.priority) ? body.priority : 'High';
   const ts = nowISTString();
   const hms = new Date().toTimeString().slice(0, 8);
@@ -680,6 +762,15 @@ app.patch('/api/v1/sos/:id/dispatch', (req, res) => {
     dispatch_timeline_json = ?, dispatched_at = ?, resolved_at = ? WHERE id = ?
   `).run(nextStatus, nextPriority, nextTeam || null, nextStage, JSON.stringify(timeline), dispatchedAt || null, resolvedAt || null, row.id);
 
+  const oldTeamId = row.assigned_team_id;
+  if (oldTeamId && oldTeamId !== nextTeam) {
+    db.prepare('UPDATE rescue_teams SET status = ?, operational_status = ?, active_incident_id = NULL WHERE id = ? AND active_incident_id = ?').run(
+      'Available', 'Available', oldTeamId, row.id
+    );
+    const oldTeamRow = db.prepare('SELECT * FROM rescue_teams WHERE id = ?').get(oldTeamId);
+    if (oldTeamRow) broadcastEvent('team_updated', mapTeam(oldTeamRow));
+  }
+
   if (nextTeam) {
     const teamOp = nextStatus === 'Rescued' || nextStatus === 'Closed' ? 'Available' : nextStatus === 'Rescue in Progress' ? 'En Route' : 'Assigned';
     db.prepare('UPDATE rescue_teams SET status = ?, operational_status = ?, active_incident_id = ? WHERE id = ?').run(
@@ -688,6 +779,8 @@ app.patch('/api/v1/sos/:id/dispatch', (req, res) => {
       teamOp === 'Available' ? null : row.id,
       nextTeam
     );
+    const newTeamRow = db.prepare('SELECT * FROM rescue_teams WHERE id = ?').get(nextTeam);
+    if (newTeamRow) broadcastEvent('team_updated', mapTeam(newTeamRow));
   }
 
   const updated = mapSOS(db.prepare('SELECT * FROM sos_requests WHERE id = ?').get(row.id));
@@ -698,36 +791,84 @@ app.patch('/api/v1/sos/:id/dispatch', (req, res) => {
   res.json({ sos_id: row.id, stage: nextStage, status: nextStatus, unit: nextTeam, sos: updated });
 });
 
-// API 10: POST /api/v1/sensors/entrapment-event
+// API 10: POST /api/v1/sensors/entrapment-event (hardened validation + SQLite persistence + SSE)
 app.post('/api/v1/sensors/entrapment-event', (req, res) => {
-  const { deviceId = 'NODE-ANON', basinId = 'brahmaputra', lat = null, lng = null, deltaHpa = -4.2, peakG = 3.8, ambientLux = 4, clusterPhones = 1, note = '' } = req.body || {};
-  const id = `SNS-${Date.now().toString(36).toUpperCase()}`;
-  const trigger = Math.abs(Number(deltaHpa)) >= 3.0 && Number(peakG) >= 3.2;
+  const b = req.body || {};
+  const deviceId = clampStr(b.deviceId, 48, 'NODE-ANON');
+  const basinId = clampStr(b.basinId, 40, 'brahmaputra');
+  const rawLat = b.lat !== null && b.lat !== undefined && b.lat !== '' ? Number(b.lat) : null;
+  const rawLng = b.lng !== null && b.lng !== undefined && b.lng !== '' ? Number(b.lng) : null;
+  const lat = rawLat !== null && rawLng !== null && isValidCoord(rawLat, rawLng) ? rawLat : null;
+  const lng = rawLat !== null && rawLng !== null && isValidCoord(rawLat, rawLng) ? rawLng : null;
+  const deltaHpa = Number.isFinite(Number(b.deltaHpa)) ? Math.max(-50, Math.min(50, Number(Number(b.deltaHpa).toFixed(2)))) : -4.2;
+  const peakG = Number.isFinite(Number(b.peakG)) ? Math.max(0, Math.min(20, Number(Number(b.peakG).toFixed(2)))) : 3.8;
+  const ambientLux = Number.isFinite(Number(b.ambientLux)) ? Math.max(0, Math.min(120000, Math.round(Number(b.ambientLux)))) : 4;
+  const clusterPhones = Number.isFinite(Number(b.clusterPhones)) ? Math.max(1, Math.min(500, Math.round(Number(b.clusterPhones)))) : 1;
+  const note = clampStr(b.note, 280, '');
+
+  const id = `SNS-${Date.now().toString(36).toUpperCase()}-${Math.floor(10 + Math.random() * 89)}`;
+  const trigger = Math.abs(deltaHpa) >= 3.0 && peakG >= 3.2;
+  const createdAt = new Date().toISOString();
+
   db.prepare(`
     INSERT INTO sensor_events (id, device_id, basin_id, lat, lng, delta_hpa, peak_g, ambient_lux, cluster_phones, triggered_prompt, note, created_at)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
-  `).run(id, deviceId, basinId, lat, lng, Number(deltaHpa), Number(peakG), Number(ambientLux), Number(clusterPhones), trigger ? 1 : 0, note, new Date().toISOString());
+  `).run(id, deviceId, basinId, lat, lng, deltaHpa, peakG, ambientLux, clusterPhones, trigger ? 1 : 0, note, createdAt);
 
-  const event = { id, deviceId, basinId, deltaHpa: Number(deltaHpa), peakG: Number(peakG), clusterPhones: Number(clusterPhones), triggeredPrompt: trigger, createdAt: new Date().toISOString() };
+  const event = { id, deviceId, basinId, lat, lng, deltaHpa, peakG, ambientLux, clusterPhones, triggeredPrompt: trigger, note, createdAt };
+  const logEntry = logActivity(deviceId, 'Citizen', `Sensor event ${id}: Δ${deltaHpa} hPa, ${peakG}G (${trigger ? 'prompt sent' : 'observed'})`, 'Sensor Engine');
   broadcastEvent('sensor_event', event);
+  broadcastEvent('log_added', logEntry);
 
   res.status(201).json({
     event_id: id,
-    cluster_phones: Number(clusterPhones),
-    delta_hpa: Number(deltaHpa),
-    peak_g: Number(peakG),
+    cluster_phones: clusterPhones,
+    delta_hpa: deltaHpa,
+    peak_g: peakG,
+    ambient_lux: ambientLux,
+    corroborated: clusterPhones >= 3,
     prompt_sent: trigger ? 'Are you safe?' : null,
-    severity: trigger ? 'CRITICAL' : 'OBSERVE',
+    severity: trigger && clusterPhones >= 3 ? 'CRITICAL' : trigger ? 'CHECK_IN' : 'OBSERVE',
+    event,
   });
+});
+
+app.get('/api/v1/sensors/events', (req, res) => {
+  const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
+  const basinId = req.query.basinId ? clampStr(req.query.basinId, 40) : null;
+  const rows = basinId
+    ? db.prepare('SELECT * FROM sensor_events WHERE basin_id = ? ORDER BY created_at DESC LIMIT ?').all(basinId, limit)
+    : db.prepare('SELECT * FROM sensor_events ORDER BY created_at DESC LIMIT ?').all(limit);
+  const total = db.prepare('SELECT COUNT(*) AS c FROM sensor_events').get().c;
+  const mapped = rows.map((r) => ({
+    id: r.id,
+    deviceId: r.device_id,
+    basinId: r.basin_id,
+    lat: r.lat,
+    lng: r.lng,
+    deltaHpa: r.delta_hpa,
+    peakG: r.peak_g,
+    ambientLux: r.ambient_lux,
+    clusterPhones: r.cluster_phones,
+    triggeredPrompt: Boolean(r.triggered_prompt),
+    note: r.note || '',
+    createdAt: r.created_at,
+  }));
+  res.json({ total, count: mapped.length, events: mapped });
 });
 
 /* =====================================================================
  * Group 4: BLE Mesh Sync (APIs 11–13)
  * ===================================================================== */
 
-// API 11: POST /api/v1/mesh/relay-sync
+// API 11: POST /api/v1/mesh/relay-sync (hardened batch clamp + dedup + SSE)
 app.post('/api/v1/mesh/relay-sync', (req, res) => {
-  const incoming = Array.isArray(req.body?.packets) ? req.body.packets : req.body?.content ? [req.body] : [];
+  const rawIncoming = Array.isArray(req.body?.packets)
+    ? req.body.packets
+    : req.body?.content
+    ? [req.body]
+    : [];
+  const incoming = rawIncoming.slice(0, 50);
   let flushed = 0;
   let deduplicated = 0;
   const saved = [];
@@ -738,15 +879,22 @@ app.post('/api/v1/mesh/relay-sync', (req, res) => {
   `);
 
   for (const pkt of incoming) {
-    const id = pkt.id || `MSH-${Math.floor(200 + Math.random() * 799)}-${Date.now().toString(36).slice(-3).toUpperCase()}`;
-    const dedupKey = pkt.dedupKey || `${pkt.senderId || 'NODE'}:${String(pkt.content || '').slice(0, 60)}:${pkt.timestamp || id}`;
-    const hops = Array.isArray(pkt.hops) ? pkt.hops : ['NODE-YOU', 'NODE-A2', 'NODE-C4', 'NODE-GW'];
+    if (!pkt || typeof pkt !== 'object') continue;
+    const id = clampStr(pkt.id, 48) || `MSH-${Math.floor(200 + Math.random() * 799)}-${Date.now().toString(36).slice(-3).toUpperCase()}`;
+    const content = clampStr(pkt.content, 280, '');
+    if (!content) continue;
+    const senderId = clampStr(pkt.senderId, 48, 'NODE-YOU');
+    const timestamp = clampStr(pkt.timestamp, 40, nowISTString());
+    const dedupKey = clampStr(pkt.dedupKey, 160) || `${senderId}:${content.slice(0, 60)}:${timestamp}`;
+    const hops = Array.isArray(pkt.hops)
+      ? pkt.hops.slice(0, 8).map((h) => clampStr(h, 32, 'NODE'))
+      : ['NODE-YOU', 'NODE-A2', 'NODE-C4', 'NODE-GW'];
     const ackId = `ACK-${Math.floor(100 + Math.random() * 899)}`;
+    const hopCount = Math.min(7, Math.max(0, Math.round(Number(pkt.hopCount) || Math.max(0, hops.length - 1))));
     const info = stmt.run(
-      id, dedupKey, String(pkt.senderId || 'NODE-YOU'), String(pkt.content || ''),
-      String(pkt.category || 'Flood emergency'), JSON.stringify(hops),
-      Math.min(7, Number(pkt.hopCount) || hops.length - 1),
-      'Delivered to Gateway', String(pkt.timestamp || nowISTString()), 1, ackId, new Date().toISOString()
+      id, dedupKey, senderId, content,
+      clampStr(pkt.category, 48, 'Flood emergency'), JSON.stringify(hops),
+      hopCount, 'Delivered to Gateway', timestamp, 1, ackId, new Date().toISOString()
     );
     if (info.changes > 0) {
       flushed++;
@@ -820,11 +968,24 @@ app.get('/api/v1/shelters/elevated', (req, res) => {
 app.get('/api/v1/routing/safe-path', async (req, res) => {
   const fromLat = Number(req.query.fromLat ?? 26.188);
   const fromLng = Number(req.query.fromLng ?? 91.751);
+  if (!isValidCoord(fromLat, fromLng)) {
+    return res.status(400).json({ error: 'Valid fromLat and fromLng coordinates are required.' });
+  }
+  const toShelterId = req.query.shelterId ? clampStr(req.query.shelterId, 40) : '';
   let toLat = Number(req.query.toLat);
   let toLng = Number(req.query.toLng);
   let targetShelter = null;
 
-  if (!Number.isFinite(toLat) || !Number.isFinite(toLng)) {
+  if (toShelterId) {
+    const foundRow = db.prepare('SELECT * FROM shelters WHERE id = ?').get(toShelterId);
+    if (foundRow) {
+      targetShelter = mapShelter(foundRow);
+      toLat = targetShelter.lat;
+      toLng = targetShelter.lng;
+    }
+  }
+
+  if (!Number.isFinite(toLat) || !Number.isFinite(toLng) || !isValidCoord(toLat, toLng)) {
     // Automatically pick nearest elevated shelter from SQLite
     const shelters = db.prepare('SELECT * FROM shelters').all().map(mapShelter);
     shelters.sort((a, b) => haversineKm(fromLat, fromLng, a.lat, a.lng) - haversineKm(fromLat, fromLng, b.lat, b.lng));
@@ -866,18 +1027,25 @@ app.get('/api/v1/maps/tile-manifest', (req, res) => {
  * Group 6: Authority Webhooks, Audit & CRUD (APIs 17–19 + Alerts/Community)
  * ===================================================================== */
 
-// API 17: POST /api/v1/webhooks/ndma-sachet
+// API 17: POST /api/v1/webhooks/ndma-sachet (hardened CAP-v1.2 alert ingestion)
 app.post('/api/v1/webhooks/ndma-sachet', (req, res) => {
-  const { title, location, basinId = 'brahmaputra', severity = 'High Risk', message } = req.body || {};
-  const id = `ALT-CAP-${Date.now().toString(36).slice(-4).toUpperCase()}`;
-  const issuedAt = nowISTString();
+  const b = req.body || {};
+  const title = clampStr(b.title, 140, '');
+  const message = clampStr(b.message, 800, '');
   if (title && message) {
+    const id = `ALT-CAP-${Date.now().toString(36).slice(-4).toUpperCase()}-${Math.floor(10 + Math.random() * 89)}`;
+    const basinId = clampStr(b.basinId, 40, 'brahmaputra');
+    const location = clampStr(b.location, 100, basinId);
+    const category = VALID_ALERT_CATEGORIES.has(b.severity) ? b.severity : 'High Risk';
+    const issuedAt = nowISTString();
     db.prepare(`
       INSERT INTO alerts (id, title, location, basin_id, category, message, issued_at, expires_at, status, source, is_demo)
       VALUES (?,?,?,?,?,?,?,?,?,?,0)
-    `).run(id, String(title), String(location || basinId), String(basinId), String(severity), String(message), issuedAt, 'Next 12 hours', 'Active', 'CAP-v1.2 Webhook');
+    `).run(id, title, location, basinId, category, message, issuedAt, 'Next 12 hours', 'Active', 'CAP-v1.2 Webhook');
     const created = mapAlert(db.prepare('SELECT * FROM alerts WHERE id = ?').get(id));
+    const logEntry = logActivity('CAP-v1.2 Feed', 'Authority', `Ingested alert ${id}: ${title}`, 'Smart Alerts');
     broadcastEvent('alert_created', created);
+    broadcastEvent('log_added', logEntry);
     return res.status(201).json({ protocol: 'CAP-v1.2', forwarded: true, alert_id: id, alert: created });
   }
   res.json({ protocol: 'CAP-v1.2', accepted: true, note: 'Provide title & message to persist alert.' });
@@ -969,18 +1137,29 @@ app.get('/api/v1/community', (req, res) => {
 
 app.post('/api/v1/community', (req, res) => {
   const b = req.body || {};
-  const id = `RPT-${Math.floor(600 + Math.random() * 900)}-${Date.now().toString(36).slice(-2).toUpperCase()}`;
+  const requestedId = b.id ? clampStr(b.id, 32) : '';
+  const idExists = requestedId && db.prepare('SELECT 1 FROM community_reports WHERE id = ?').get(requestedId);
+  const id = requestedId && !idExists
+    ? requestedId
+    : `RPT-${Math.floor(600 + Math.random() * 900)}-${Date.now().toString(36).slice(-2).toUpperCase()}`;
+  const isOfficial = b.category === 'Official Announcement' && b.role === 'Authority';
+  const initialVerification = isOfficial ? 'Verified Authority' : 'Pending Review';
+  const title = clampStr(b.title, 140, '');
+  if (!title) return res.status(400).json({ error: 'Report title is required.' });
+  const ts = clampStr(b.timestamp, 40, nowISTString());
   db.prepare(`
     INSERT INTO community_reports (id, author, role, location, basin_id, category, title, description, timestamp, verification, upvotes, created_at)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
   `).run(
     id, clampStr(b.author, 64, 'Citizen'), clampStr(b.role, 24, 'Citizen'), clampStr(b.location, 100, 'India'),
     clampStr(b.basinId, 40, 'brahmaputra'), clampStr(b.category, 48, 'Water Level Update'),
-    clampStr(b.title, 140, 'Field update'), clampStr(b.description, 1000, ''), 'Just now',
-    'Pending Review', 0, new Date().toISOString()
+    title, clampStr(b.description, 1000, ''), ts,
+    initialVerification, 0, new Date().toISOString()
   );
   const created = mapReport(db.prepare('SELECT * FROM community_reports WHERE id = ?').get(id));
+  const logEntry = logActivity(created.author, created.role, `Submitted ${created.category} ${id}`, 'Community Updates');
   broadcastEvent('community_created', created);
+  broadcastEvent('log_added', logEntry);
   res.status(201).json({ report: created });
 });
 
@@ -1085,7 +1264,50 @@ app.patch('/api/v1/roads/:id', (req, res) => {
   if (!VALID_ROAD_STATUSES.has(nextStatus)) return res.status(400).json({ error: 'Invalid road status.' });
   const nextNote = req.body?.note !== undefined ? clampStr(req.body.note, 280) : existing.note;
   db.prepare('UPDATE road_segments SET status = ?, note = ? WHERE id = ?').run(nextStatus, nextNote, req.params.id);
-  res.json({ road: mapRoad(db.prepare('SELECT * FROM road_segments WHERE id = ?').get(req.params.id)) });
+  const updated = mapRoad(db.prepare('SELECT * FROM road_segments WHERE id = ?').get(req.params.id));
+  const actor = clampStr(req.body?.actor, 64, 'Operator');
+  const logEntry = logActivity(actor, clampStr(req.body?.role, 24, 'Authority'), `Road ${updated.id} → ${nextStatus}`, 'Safe Routing');
+  broadcastEvent('road_updated', updated);
+  broadcastEvent('log_added', logEntry);
+  res.json({ road: updated });
+});
+
+app.patch('/api/v1/shelters/:id', (req, res) => {
+  const existing = db.prepare('SELECT * FROM shelters WHERE id = ?').get(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Shelter not found' });
+  const b = req.body || {};
+  let nextVerification = existing.verification;
+  if (b.verification !== undefined) {
+    const v = clampStr(b.verification, 48);
+    if (!VALID_SHELTER_VERIFICATIONS.has(v)) {
+      return res.status(400).json({ error: 'Invalid shelter verification status.' });
+    }
+    nextVerification = v === 'Verified' ? 'Verified Shelter' : v;
+  }
+  let nextOccupied = existing.occupied;
+  if (b.occupied !== undefined) {
+    const n = Number(b.occupied);
+    if (!Number.isFinite(n)) {
+      return res.status(400).json({ error: 'Occupied count must be numeric.' });
+    }
+    nextOccupied = Math.max(0, Math.min(existing.capacity, Math.round(n)));
+  }
+  db.prepare('UPDATE shelters SET verification = ?, occupied = ? WHERE id = ?').run(
+    nextVerification,
+    nextOccupied,
+    req.params.id
+  );
+  const updated = mapShelter(db.prepare('SELECT * FROM shelters WHERE id = ?').get(req.params.id));
+  const actor = clampStr(b.actor, 64, 'Operator');
+  const logEntry = logActivity(
+    actor,
+    clampStr(b.role, 24, 'Authority'),
+    `Shelter ${updated.id} updated (${nextVerification}, ${nextOccupied}/${updated.capacity})`,
+    'Safe Routing'
+  );
+  broadcastEvent('shelter_updated', updated);
+  broadcastEvent('log_added', logEntry);
+  res.json({ shelter: updated });
 });
 
 // Explicit JSON 404 for unknown API endpoints

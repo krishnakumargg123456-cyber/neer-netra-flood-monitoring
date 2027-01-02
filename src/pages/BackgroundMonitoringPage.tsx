@@ -1,9 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Wifi,
   WifiOff,
-  Cpu,
   MapPin,
   Bluetooth,
   BatteryCharging,
@@ -14,7 +13,6 @@ import {
   Pause,
   Play,
   ArrowRight,
-  AlertTriangle,
   Plus,
   Trash2,
   CloudOff,
@@ -22,8 +20,15 @@ import {
   CheckCircle2,
   Clock,
   Info,
+  Home,
+  ChevronRight,
+  Download,
+  Server,
+  LocateFixed,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
+import { apiRequest } from '../data/apiClient';
+import { PHOTO_ASSETS } from '../data/neernetraData';
 import { PermissionGuidanceModal } from '../components/PermissionGuidanceModal';
 import {
   BATTERY_PROFILES,
@@ -47,10 +52,18 @@ import {
 
 const DEMO_QUEUE_KEY = 'neernetra_monitor_demo_queue_v1';
 
-export const BackgroundMonitoringPage: React.FC = () => {
-  const { setActiveModule, meshMessages } = usePlatform();
+interface HealthSnapshot {
+  ok: boolean;
+  latencyMs: number;
+  uptimeSec: number;
+  sseClients: number;
+  dbSizeKb: number;
+  checkedAt: string;
+}
 
-  // Real browser capabilities — never fabricated
+export const BackgroundMonitoringPage: React.FC = () => {
+  const { setActiveModule, meshMessages, backendStatus, sseConnected, addActivityLog } = usePlatform();
+
   const [caps, setCaps] = useState<BrowserCapabilities>({
     online: typeof navigator !== 'undefined' ? navigator.onLine : false,
     connectionType: 'Checking…',
@@ -74,12 +87,11 @@ export const BackgroundMonitoringPage: React.FC = () => {
     charging: null,
     note: 'Checking browser Battery Status API…',
   });
+  const [health, setHealth] = useState<HealthSnapshot | null>(null);
+  const [gpsTestResult, setGpsTestResult] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-
-  // User-controlled pause for prototype simulations
   const [simulationPaused, setSimulationPaused] = useState(false);
 
-  // Interactive simulated Android permission states (strictly DEMO — never real Android permissions)
   const [simPermissions, setSimPermissions] = useState<Record<PermissionId, boolean>>({
     ble: false,
     location: false,
@@ -93,14 +105,15 @@ export const BackgroundMonitoringPage: React.FC = () => {
     notifications: false,
   });
   const [guidanceId, setGuidanceId] = useState<PermissionId | null>(null);
-
-  // Proposed Battery Operating Profile
   const [batteryProfileId, setBatteryProfileId] = useState<BatteryProfileId>('low-power');
 
-  // Offline Continuity demo simulator (never submits real SOS requests!)
   const [simOffline, setSimOffline] = useState(false);
-  const [syncingDemo, setSyncingDemo] = useState(false);
-  const [lastDemoSyncAt, setLastDemoSyncAt] = useState<string | null>(null);
+  const [syncingQueue, setSyncingQueue] = useState(false);
+  const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
+  const [lastSyncMode, setLastSyncMode] = useState<'server' | 'demo' | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const syncTimerRef = useRef<number | null>(null);
+
   const [demoQueue, setDemoQueue] = useState<DemoQueueRecord[]>(() => {
     try {
       const raw = localStorage.getItem(DEMO_QUEUE_KEY);
@@ -114,25 +127,29 @@ export const BackgroundMonitoringPage: React.FC = () => {
     return [];
   });
 
-  // Monitoring Activity Timeline
   const [timeline, setTimeline] = useState<MonitorActivityEvent[]>(() => [
     {
       id: `evt-init-${Date.now()}`,
       timestamp: formatISTNow(),
-      event: 'Monitoring dashboard initialized in web browser prototype mode.',
+      event: 'Background readiness monitor initialized in web browser session.',
       platform: 'Web Browser',
-      source: 'NeerNetra Module 11 UI',
-      status: 'DEMO',
+      source: 'Module 11 Watchdog',
+      status: 'AVAILABLE',
     },
     {
       id: `evt-ble-${Date.now() + 1}`,
       timestamp: formatISTNow(),
-      event: 'Android BLE foreground/relay service marked pending native integration.',
+      event: 'Native Android BLE foreground service awaits companion APK installation.',
       platform: 'Android Companion (Proposed)',
       source: 'Capability Check',
       status: 'PENDING INTEGRATION',
     },
   ]);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3200);
+  }, []);
 
   const appendEvent = useCallback(
     (
@@ -150,13 +167,18 @@ export const BackgroundMonitoringPage: React.FC = () => {
           source,
           status,
         },
-        ...prev.slice(0, 14),
+        ...prev.slice(0, 19),
       ]);
     },
     []
   );
 
-  // Persist demo queue locally
+  useEffect(() => {
+    return () => {
+      if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
+    };
+  }, []);
+
   useEffect(() => {
     try {
       localStorage.setItem(DEMO_QUEUE_KEY, JSON.stringify(demoQueue));
@@ -165,52 +187,70 @@ export const BackgroundMonitoringPage: React.FC = () => {
     }
   }, [demoQueue]);
 
-  // Run real capability & battery probes
+  const pingBackendHealth = useCallback(async () => {
+    if (backendStatus === 'offline') {
+      setHealth(null);
+      return null;
+    }
+    const res = await apiRequest<{
+      ok: boolean;
+      uptimeSec: number;
+      sseClients: number;
+      database?: { sizeKb?: number };
+    }>('/api/v1/health', { timeoutMs: 3500 });
+    if (res.ok && res.data?.ok) {
+      const snap: HealthSnapshot = {
+        ok: true,
+        latencyMs: res.latencyMs,
+        uptimeSec: res.data.uptimeSec,
+        sseClients: res.data.sseClients,
+        dbSizeKb: res.data.database?.sizeKb ?? 0,
+        checkedAt: formatISTNow(),
+      };
+      setHealth(snap);
+      return snap;
+    }
+    setHealth(null);
+    return null;
+  }, [backendStatus]);
+
   const runCapabilityCheck = useCallback(
     async (logEvent = false) => {
       setRefreshing(true);
-      const [detectedCaps, bat] = await Promise.all([
+      const [detectedCaps, bat, h] = await Promise.all([
         detectBrowserCapabilities(),
         readRealBatteryStatus(),
+        pingBackendHealth(),
       ]);
       setCaps(detectedCaps);
       setBattery(bat);
       setRefreshing(false);
       if (logEvent) {
         appendEvent(
-          `Browser capability check refreshed (navigator.onLine: ${detectedCaps.online ? 'true' : 'false'}, notifications: ${detectedCaps.notificationPermission}).`,
+          `Status refreshed — online: ${detectedCaps.online}, API: ${h ? `${h.latencyMs}ms` : 'offline'}, notifications: ${detectedCaps.notificationPermission}.`,
           'Web Browser',
-          'Browser APIs',
-          detectedCaps.online ? 'AVAILABLE' : 'UNAVAILABLE'
+          'Browser + API Health',
+          h ? 'SERVER ACKNOWLEDGED' : detectedCaps.online ? 'AVAILABLE' : 'UNAVAILABLE'
         );
       }
     },
-    [appendEvent]
+    [appendEvent, pingBackendHealth]
   );
 
   useEffect(() => {
     void runCapabilityCheck(false);
   }, [runCapabilityCheck]);
 
-  // Listen for genuine browser online/offline transitions
   useEffect(() => {
     const onOnline = () => {
       setCaps((prev) => ({ ...prev, online: true, checkedAt: formatISTNow() }));
-      appendEvent(
-        'Browser reported network connectivity returned (backend reachability unverified).',
-        'Web Browser',
-        'window online event',
-        'AVAILABLE'
-      );
+      appendEvent('Browser connectivity restored; re-checking API reachability.', 'Web Browser', 'online event', 'AVAILABLE');
+      void pingBackendHealth();
     };
     const onOffline = () => {
       setCaps((prev) => ({ ...prev, online: false, checkedAt: formatISTNow() }));
-      appendEvent(
-        'Browser reported offline state.',
-        'Web Browser',
-        'window offline event',
-        'UNAVAILABLE'
-      );
+      setHealth(null);
+      appendEvent('Browser reported offline — queued records held locally.', 'Web Browser', 'offline event', 'UNAVAILABLE');
     };
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
@@ -218,14 +258,61 @@ export const BackgroundMonitoringPage: React.FC = () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };
-  }, [appendEvent]);
+  }, [appendEvent, pingBackendHealth]);
+
+  const handleTestBrowserNotification = async () => {
+    if (!caps.notificationsSupported) {
+      showToast('Browser Notification API unsupported.');
+      return;
+    }
+    try {
+      let perm = Notification.permission;
+      if (perm === 'default') perm = await Notification.requestPermission();
+      setCaps((prev) => ({ ...prev, notificationPermission: perm }));
+      setReviewedPermissions((prev) => ({ ...prev, notifications: true }));
+      if (perm === 'granted') {
+        new Notification('NeerNetra Watchdog Test', {
+          body: 'Browser alert channel verified. Native DND bypass runs on the Android companion.',
+        });
+        appendEvent('Browser test notification delivered successfully.', 'Web Browser', 'Notification API', 'AVAILABLE');
+        showToast('Test notification sent.');
+      } else {
+        appendEvent(`Notification permission ${perm}.`, 'Web Browser', 'Notification API', 'RESTRICTED');
+        showToast(`Notification permission is ${perm}.`);
+      }
+    } catch {
+      showToast('Unable to trigger browser notification.');
+    }
+  };
+
+  const handleTestForegroundGps = () => {
+    if (!caps.geolocationSupported) {
+      setGpsTestResult('Geolocation unsupported');
+      return;
+    }
+    setGpsTestResult('Requesting fix…');
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const msg = `${pos.coords.latitude.toFixed(4)}°N, ${pos.coords.longitude.toFixed(4)}°E (±${Math.round(pos.coords.accuracy)}m)`;
+        setGpsTestResult(msg);
+        setCaps((prev) => ({ ...prev, geolocationPermission: 'granted' }));
+        setReviewedPermissions((prev) => ({ ...prev, location: true }));
+        appendEvent(`Foreground GPS fix acquired: ${msg}.`, 'Web Browser', 'Geolocation API', 'AVAILABLE');
+      },
+      (err) => {
+        setGpsTestResult(err.message || 'Denied');
+        appendEvent(`Foreground GPS unavailable: ${err.message || 'denied'}.`, 'Web Browser', 'Geolocation API', 'RESTRICTED');
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
 
   const toggleSimPermission = (id: PermissionId) => {
     if (simulationPaused) return;
     setSimPermissions((prev) => {
       const next = !prev[id];
       appendEvent(
-        `DEMO readiness toggle for "${PERMISSION_SPECS[id].title}" set to ${next ? 'Simulated Granted' : 'Not Granted'}. Not an actual Android permission.`,
+        `Checklist toggle for "${PERMISSION_SPECS[id].title}" set to ${next ? 'Simulated Granted' : 'Not Granted'}.`,
         'Simulation',
         'Permission Checklist',
         'DEMO'
@@ -235,94 +322,57 @@ export const BackgroundMonitoringPage: React.FC = () => {
     setReviewedPermissions((prev) => ({ ...prev, [id]: true }));
   };
 
-  const openGuidance = (id: PermissionId) => {
-    setGuidanceId(id);
-    setReviewedPermissions((prev) => ({ ...prev, [id]: true }));
-  };
-
   const selectedProfile = useMemo(
     () => BATTERY_PROFILES.find((p) => p.id === batteryProfileId) || BATTERY_PROFILES[0],
     [batteryProfileId]
   );
 
-  const pendingMeshDemoCount = useMemo(
+  const pendingMeshCount = useMemo(
     () => meshMessages.filter((m) => !m.syncedToServer).length,
     [meshMessages]
   );
 
-  const pendingDemoQueueCount = useMemo(
-    () => demoQueue.filter((q) => q.status === 'LOCAL ONLY' || q.status === 'QUEUED' || q.status === 'SYNC FAILED').length,
+  const pendingQueueCount = useMemo(
+    () =>
+      demoQueue.filter(
+        (q) => q.status === 'LOCAL ONLY' || q.status === 'QUEUED' || q.status === 'SYNC FAILED'
+      ).length,
     [demoQueue]
   );
 
-  // Readiness summary derived strictly from reviewed/simulated states + unavailable native states
   const readinessSummary = useMemo(() => {
     const ids: PermissionId[] = ['ble', 'location', 'battery', 'notifications'];
-    const reviewed = ids.filter((id) => reviewedPermissions[id]).length;
-    const simulatedGranted = ids.filter((id) => simPermissions[id]).length;
-    const unavailableInWeb =
-      (caps.bluetoothApiSupported ? 0 : 1) +
-      1 + // background location always unavailable in web
-      1 + // battery optimization control always unavailable in web
-      (caps.notificationsSupported ? 0 : 1);
     return {
       total: ids.length,
-      reviewed,
-      simulatedGranted,
-      unavailableInWeb,
-      nativeServicesConnected: 0,
+      reviewed: ids.filter((id) => reviewedPermissions[id]).length,
+      simulatedGranted: ids.filter((id) => simPermissions[id]).length,
+      unavailableInWeb: (caps.bluetoothApiSupported ? 0 : 1) + 2 + (caps.notificationsSupported ? 0 : 1),
     };
   }, [reviewedPermissions, simPermissions, caps]);
 
-  // Offline Continuity simulation actions
-  const handleAddDemoReport = () => {
+  const handleAddQueuedCheckIn = () => {
     if (simulationPaused) return;
-    const id = `DMQ-${Math.floor(1000 + Math.random() * 9000)}`;
+    const id = `CHK-${Math.floor(1000 + Math.random() * 9000)}`;
     const record: DemoQueueRecord = {
       id,
-      title: `Demo Preparedness Check-In (${selectedProfile.name})`,
+      title: `Preparedness Check-In (${selectedProfile.name})`,
       createdAt: formatISTNow(),
       status: simOffline || !caps.online ? 'LOCAL ONLY' : 'QUEUED',
       isDemo: true,
-      note: 'Stored strictly in browser localStorage for simulation. Not an SOS submission.',
+      note: 'Queued locally in browser storage; flushes to /api/v1/mesh/relay-sync when online.',
     };
-    setDemoQueue((prev) => [record, ...prev.slice(0, 7)]);
-    appendEvent(
-      `Demo report ${id} added to local queue (${record.status}). No real SOS sent.`,
-      'Simulation',
-      'Offline Continuity Demo',
-      'DEMO'
+    setDemoQueue((prev) => [record, ...prev.slice(0, 9)]);
+    appendEvent(`Queued local check-in ${id} (${record.status}).`, 'Web Browser', 'Offline Queue', 'DEMO');
+  };
+
+  const handleFlushQueue = async () => {
+    if (simulationPaused || syncingQueue || simOffline) return;
+    const pending = demoQueue.filter(
+      (q) => q.status === 'LOCAL ONLY' || q.status === 'QUEUED' || q.status === 'SYNC FAILED'
     );
-  };
+    if (pending.length === 0) return;
 
-  const handleToggleSimOffline = () => {
-    if (simulationPaused) return;
-    setSimOffline((prev) => {
-      const next = !prev;
-      appendEvent(
-        next
-          ? 'Simulated connectivity loss active. Eligible demo reports held locally.'
-          : 'Simulated connectivity recovery triggered. Demo queue eligible for mock sync sequence.',
-        'Simulation',
-        'Offline Continuity Demo',
-        next ? 'RESTRICTED' : 'DEMO'
-      );
-      return next;
-    });
-  };
-
-  const handleRunSyncSimulation = () => {
-    if (simulationPaused || syncingDemo || simOffline) return;
-    if (pendingDemoQueueCount === 0) {
-      appendEvent(
-        'Sync simulation skipped — no pending demo records in local queue.',
-        'Simulation',
-        'Offline Continuity Demo',
-        'DEMO'
-      );
-      return;
-    }
-    setSyncingDemo(true);
+    setSyncingQueue(true);
     setDemoQueue((prev) =>
       prev.map((q) =>
         q.status === 'LOCAL ONLY' || q.status === 'QUEUED' || q.status === 'SYNC FAILED'
@@ -330,638 +380,279 @@ export const BackgroundMonitoringPage: React.FC = () => {
           : q
       )
     );
-    window.setTimeout(() => {
+
+    if (backendStatus === 'online') {
+      const res = await apiRequest<{ packets_flushed: number; deduplicated: number }>(
+        '/api/v1/mesh/relay-sync',
+        {
+          method: 'POST',
+          timeoutMs: 5000,
+          body: JSON.stringify({
+            packets: pending.map((p) => ({
+              id: p.id,
+              senderId: 'WATCHDOG-WEB',
+              content: p.title,
+              category: 'Check-In',
+              hops: ['WATCHDOG-WEB', 'SQLITE-GW'],
+              hopCount: 1,
+              timestamp: p.createdAt,
+            })),
+          }),
+        }
+      );
+      const ts = formatISTNow();
+      if (res.ok && res.data) {
+        setDemoQueue((prev) =>
+          prev.map((q) =>
+            q.status === 'SYNCING'
+              ? { ...q, status: 'SERVER ACKNOWLEDGED', note: `Synced to SQLite at ${ts}.` }
+              : q
+          )
+        );
+        setLastSyncAt(ts);
+        setLastSyncMode('server');
+        addActivityLog(`Flushed ${res.data.packets_flushed} queued check-ins via relay-sync`, 'Background Monitor');
+        appendEvent(
+          `Server acknowledged ${res.data.packets_flushed} packet(s) (${res.data.deduplicated} deduped) in SQLite.`,
+          'Web Browser',
+          '/api/v1/mesh/relay-sync',
+          'SERVER ACKNOWLEDGED'
+        );
+        showToast(`Synced ${res.data.packets_flushed} record(s) to SQLite.`);
+      } else {
+        setDemoQueue((prev) =>
+          prev.map((q) => (q.status === 'SYNCING' ? { ...q, status: 'SYNC FAILED' } : q))
+        );
+        appendEvent('Queue sync failed — retained locally for retry.', 'Web Browser', 'Offline Queue', 'UNAVAILABLE');
+      }
+      setSyncingQueue(false);
+      return;
+    }
+
+    // Graceful browser-only simulation when backend offline
+    syncTimerRef.current = window.setTimeout(() => {
       const ts = formatISTNow();
       setDemoQueue((prev) =>
         prev.map((q) =>
           q.status === 'SYNCING'
-            ? {
-                ...q,
-                status: 'DEMO',
-                note: `Simulated sync sequence completed at ${ts} (no backend server connected).`,
-              }
+            ? { ...q, status: 'DEMO', note: `Simulated sync at ${ts} (API offline).` }
             : q
         )
       );
-      setLastDemoSyncAt(ts);
-      setSyncingDemo(false);
-      appendEvent(
-        'Synchronization simulation completed. Marked DEMO — no real backend acknowledgment occurred.',
-        'Simulation',
-        'Offline Continuity Demo',
-        'DEMO'
-      );
-    }, 900);
+      setLastSyncAt(ts);
+      setLastSyncMode('demo');
+      setSyncingQueue(false);
+      appendEvent('Local sync simulation finished (backend offline).', 'Simulation', 'Offline Queue', 'DEMO');
+    }, 750);
   };
 
-  const handleClearDemoQueue = () => {
-    setDemoQueue([]);
-    try {
-      localStorage.removeItem(DEMO_QUEUE_KEY);
-    } catch {
-      // ignore
+  const handleExportTimelineCsv = () => {
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = ['timestamp,event,platform,source,status'];
+    for (const ev of timeline) {
+      rows.push([ev.timestamp, ev.event, ev.platform, ev.source, ev.status].map(esc).join(','));
     }
-    appendEvent('Local demo queue cleared.', 'Simulation', 'Offline Continuity Demo', 'DEMO');
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `neernetra-monitoring-log-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Exported monitoring timeline CSV.');
   };
 
-  const effectiveOnlineLabel = simOffline
-    ? 'Simulated Offline'
-    : caps.online
-    ? 'Browser Reports Online'
-    : 'Offline';
+  const effectiveOnline = caps.online && !simOffline;
 
   return (
-    <div className="space-y-10 pb-12">
-      {/* 1. HEADER & MODULE INTRODUCTION */}
-      <section className="space-y-5 pb-6 border-b border-[#E7E8E1] dark:border-[#24362D]">
-        <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-6">
-          <div className="max-w-3xl space-y-2.5">
-            <div className="text-xs font-medium text-[#525B54] dark:text-[#A8B9A0] tracking-wide">
-              MODULE 11 · ANDROID COMPANION READINESS · PROPOSED DESIGN
+    <div className="space-y-6 pb-10">
+      {toast && (
+        <div role="status" className="fixed bottom-5 right-5 z-50 flex items-center gap-2 bg-[#13342A] text-white border border-[#285443] px-4 py-2.5 rounded-md shadow-lg text-xs font-medium max-w-sm">
+          <CheckCircle2 className="w-4 h-4 text-[#8CCAA0] shrink-0" />
+          <span>{toast}</span>
+        </div>
+      )}
+
+      {/* 1. Editorial Page Header */}
+      <header className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24342C] rounded-lg p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-5">
+          <div className="max-w-3xl space-y-2">
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#59615C] dark:text-[#96A69B]">
+              <button type="button" onClick={() => setActiveModule('home')} className="inline-flex items-center gap-1 hover:text-[#13342A] dark:hover:text-[#F1F3EF] cursor-pointer">
+                <Home className="w-3.5 h-3.5" />
+                Home
+              </button>
+              <ChevronRight className="w-3.5 h-3.5 opacity-55" />
+              <span className="font-medium text-[#13342A] dark:text-[#F1F3EF]">Background Monitor</span>
+            </nav>
+
+            <div className="font-mono text-[10.5px] font-medium uppercase tracking-[0.14em] text-[#2E5E4A] dark:text-[#8CCAA0]">
+              Module 11 · Device Readiness &amp; Offline Watchdog
             </div>
-            <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-semibold text-[#183D32] dark:text-[#EEF2EE] tracking-tight leading-tight">
-              Background Monitoring
+
+            <h1 className="font-display text-3xl sm:text-[34px] font-medium text-[#13342A] dark:text-[#F2F4F0] tracking-[-0.02em] leading-[1.12]">
+              Background Monitoring &amp; Sync Queue
             </h1>
-            <p className="text-sm sm:text-base text-[#525B54] dark:text-[#C5D1C7] leading-relaxed max-w-2xl">
-              Understand how NeerNetra prepares citizen devices for emergency alerts, offline
-              reporting, and location-aware assistance while respecting Android permissions and
-              battery limitations.
-            </p>
-            <div className="pt-1 flex flex-wrap items-center gap-3 text-xs">
-              <span className="font-semibold text-[#92400E] dark:text-[#FCD34D]">
-                WEB PROTOTYPE · ANDROID SERVICES NOT CONNECTED
-              </span>
-              {simulationPaused && (
-                <>
-                  <span aria-hidden="true" className="text-[#B8B4A7]">·</span>
-                  <span className="font-semibold text-[#B91C1C] dark:text-[#FCA5A5]">
-                    SIMULATION PAUSED
-                  </span>
-                </>
-              )}
-            </div>
-            <p className="text-xs text-[#525B54] dark:text-[#96A69A] leading-relaxed max-w-2xl">
-              This dashboard demonstrates the proposed background-monitoring workflow. Persistent
-              background operation requires a separately developed and installed native Android
-              companion application.
+
+            <p className="text-[13.5px] text-[#4C544F] dark:text-[#B4C0B7] leading-relaxed">
+              Inspect live browser capability flags, backend heartbeat latency, battery profile budgets, and offline queue recovery. Persistent lock-screen BLE scanning runs on the Kotlin Android companion APK.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => void runCapabilityCheck(true)}
               disabled={refreshing}
-              className="px-4 py-2.5 text-sm font-medium rounded-lg border border-[#E7E8E1] dark:border-[#2E4539] bg-white dark:bg-[#16221C] text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-60"
+              className="px-3.5 py-2 text-xs font-medium rounded-md border border-[#D8D8D0] dark:border-[#2E4238] bg-[#F6F6F2] dark:bg-[#1B2822] text-[#13342A] dark:text-[#EDF0EC] hover:bg-[#ECECE6] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
             >
-              <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
-              Refresh Status
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              Ping Health
             </button>
             <button
               type="button"
-              onClick={() => {
-                setSimulationPaused((prev) => {
-                  const next = !prev;
-                  appendEvent(
-                    next
-                      ? 'Demo simulation controls paused by user.'
-                      : 'Demo simulation controls resumed by user.',
-                    'Web Browser',
-                    'User Control',
-                    'DEMO'
-                  );
-                  return next;
-                });
-              }}
-              className={`px-4 py-2.5 text-sm font-medium rounded-lg transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap ${
-                simulationPaused
-                  ? 'bg-[#183D32] text-[#FAFAF7] hover:bg-[#244B3B]'
-                  : 'border border-[#E7E8E1] dark:border-[#2E4539] bg-[#F0EDE5] dark:bg-[#16221C] text-[#242824] dark:text-[#EEF2EE] hover:bg-[#E2DDD0] dark:hover:bg-[#1F3128]'
-              }`}
+              onClick={() => setSimulationPaused((v) => !v)}
+              className="px-3.5 py-2 text-xs font-medium rounded-md bg-[#13342A] hover:bg-[#0D251E] text-white inline-flex items-center gap-1.5 cursor-pointer"
             >
-              {simulationPaused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
-              {simulationPaused ? 'Resume Simulation' : 'Pause Simulation'}
+              {simulationPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+              {simulationPaused ? 'Resume Checks' : 'Pause Simulation'}
             </button>
           </div>
         </div>
-      </section>
 
-      {/* 2. DEVICE READINESS OVERVIEW (4 CARDS) */}
-      <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
-        {/* A. Monitoring Service */}
-        <article className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl p-5 flex flex-col justify-between gap-4">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2 text-xs text-[#525B54] dark:text-[#A8B9A0]">
-              <span className="font-medium flex items-center gap-1.5">
-                <Activity className="w-3.5 h-3.5 text-[#183D32] dark:text-[#A8B9A0]" />
-                Monitoring Service
-              </span>
-              <span className="font-semibold text-[#525B54] dark:text-[#A8B9A0]">DEMO</span>
+        {/* Hairline 4-KPI Status Strip */}
+        <div className="pt-4 border-t border-[#E6E6E0] dark:border-[#24342C] grid grid-cols-2 lg:grid-cols-4 gap-y-3 divide-x-0 lg:divide-x divide-[#E6E6E0] dark:divide-[#24342C]">
+          <div className="lg:pr-5">
+            <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#59615C] dark:text-[#8EA094]">Backend API</div>
+            <div className={`mt-1 font-mono text-base font-medium ${health ? 'text-[#175132] dark:text-[#8AD3A5]' : 'text-[#7D5312] dark:text-[#DFC07A]'}`}>
+              {health ? `ONLINE (${health.latencyMs}ms)` : 'STANDALONE'}
             </div>
-            <div className="text-lg font-semibold text-[#183D32] dark:text-[#EEF2EE]">
-              Prototype Ready
+            <div className="text-[11px] text-[#59615C] dark:text-[#8EA094]">
+              {health ? `SQLite ${health.dbSizeKb} KB · SSE ${sseConnected ? 'Live' : 'Off'}` : 'Local browser fallback'}
             </div>
-            <dl className="space-y-1.5 text-xs pt-2 border-t border-[#E7E8E1] dark:border-[#24362D]">
-              <div className="flex justify-between gap-2">
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Platform</dt>
-                <dd className="text-[#242824] dark:text-[#EEF2EE] font-medium">Web Browser</dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Native Service</dt>
-                <dd className="text-[#B91C1C] dark:text-[#FCA5A5] font-medium">Not Connected</dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Background Exec.</dt>
-                <dd className="text-[#92400E] dark:text-[#FCD34D] font-medium text-right">Not Available</dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Last Update</dt>
-                <dd className="font-mono tabular-nums text-[#242824] dark:text-[#C5D1C7]">{caps.checkedAt}</dd>
-              </div>
-            </dl>
           </div>
-          <p className="text-xs text-[#525B54] dark:text-[#C5D1C7] leading-relaxed">
-            NeerNetra&apos;s proposed Android monitoring service will coordinate alert
-            synchronization, scheduled preparedness checks, and supported BLE discovery tasks.
-          </p>
+          <div className="lg:px-5">
+            <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#59615C] dark:text-[#8EA094]">Network Flag</div>
+            <div className={`mt-1 font-mono text-base font-medium ${effectiveOnline ? 'text-[#175132] dark:text-[#8AD3A5]' : 'text-[#A62828] dark:text-[#F0AAAA]'}`}>
+              {simOffline ? 'SIM OFFLINE' : caps.online ? 'ONLINE' : 'OFFLINE'}
+            </div>
+            <div className="text-[11px] text-[#59615C] dark:text-[#8EA094]">{caps.connectionType}</div>
+          </div>
+          <div className="lg:px-5">
+            <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#59615C] dark:text-[#8EA094]">Local Queue</div>
+            <div className="mt-1 font-mono text-base font-medium text-[#13342A] dark:text-[#F1F3EF]">
+              {pendingQueueCount} pending
+            </div>
+            <div className="text-[11px] text-[#59615C] dark:text-[#8EA094]">{pendingMeshCount} unsynced mesh msgs</div>
+          </div>
+          <div className="lg:pl-5">
+            <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#59615C] dark:text-[#8EA094]">Battery API</div>
+            <div className="mt-1 font-mono text-base font-medium text-[#13342A] dark:text-[#F1F3EF]">
+              {battery.available && battery.levelPct !== null
+                ? `${battery.levelPct}%${battery.charging ? ' (CHG)' : ''}`
+                : 'Not Exposed'}
+            </div>
+            <div className="text-[11px] text-[#59615C] dark:text-[#8EA094]">Profile: {selectedProfile.name.replace(' Mode', '')}</div>
+          </div>
+        </div>
+      </header>
+
+      {/* 2. Live Capability Cards (4 across) */}
+      <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+        <article className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24342C] rounded-lg p-5 space-y-3">
+          <div className="flex items-center justify-between text-xs text-[#59615C]">
+            <span className="inline-flex items-center gap-1.5 font-medium"><Server className="w-3.5 h-3.5 text-[#13342A] dark:text-[#8CCAA0]" /> Heartbeat</span>
+            <span className="font-mono text-[10px]">{health ? 'LIVE' : 'OFFLINE'}</span>
+          </div>
+          <div className="text-lg font-semibold text-[#13342A] dark:text-[#F1F3EF]">
+            {health ? `${health.uptimeSec}s Uptime` : 'Standalone Mode'}
+          </div>
+          <dl className="text-xs space-y-1 pt-2 border-t border-[#E6E6E0] dark:border-[#24342C]">
+            <div className="flex justify-between"><dt className="text-[#59615C]">SSE Clients</dt><dd className="font-mono">{health ? health.sseClients : '0'}</dd></div>
+            <div className="flex justify-between"><dt className="text-[#59615C]">Last Check</dt><dd className="font-mono">{health?.checkedAt || caps.checkedAt}</dd></div>
+          </dl>
         </article>
 
-        {/* B. Network Connectivity */}
-        <article className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl p-5 flex flex-col justify-between gap-4">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2 text-xs text-[#525B54] dark:text-[#A8B9A0]">
-              <span className="font-medium flex items-center gap-1.5">
-                {caps.online && !simOffline ? (
-                  <Wifi className="w-3.5 h-3.5 text-[#15803D] dark:text-[#86EFAC]" />
-                ) : (
-                  <WifiOff className="w-3.5 h-3.5 text-[#B91C1C] dark:text-[#FCA5A5]" />
-                )}
-                Network Connectivity
-              </span>
-              <span className="font-semibold text-[#166534] dark:text-[#86EFAC]">
-                {simOffline ? 'DEMO' : 'BROWSER'}
-              </span>
-            </div>
-            <div
-              className={`text-lg font-semibold ${
-                caps.online && !simOffline
-                  ? 'text-[#166534] dark:text-[#86EFAC]'
-                  : 'text-[#B91C1C] dark:text-[#FCA5A5]'
-              }`}
-            >
-              {effectiveOnlineLabel}
-            </div>
-            <dl className="space-y-1.5 text-xs pt-2 border-t border-[#E7E8E1] dark:border-[#24362D]">
-              <div className="flex justify-between gap-2">
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Connection Type</dt>
-                <dd className="font-mono text-[#242824] dark:text-[#EEF2EE] text-right">
-                  {caps.connectionType}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Pending Local</dt>
-                <dd className="font-mono tabular-nums text-[#242824] dark:text-[#EEF2EE]">
-                  {pendingDemoQueueCount + pendingMeshDemoCount} demo
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Last Real Sync</dt>
-                <dd className="text-[#64748B] dark:text-[#94A3B8]">Unavailable</dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Queue Status</dt>
-                <dd className="font-medium text-[#242824] dark:text-[#C5D1C7]">
-                  {pendingDemoQueueCount > 0 ? 'Pending (Demo)' : 'Local Demo'}
-                </dd>
-              </div>
-            </dl>
+        <article className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24342C] rounded-lg p-5 space-y-3">
+          <div className="flex items-center justify-between text-xs text-[#59615C]">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              {effectiveOnline ? <Wifi className="w-3.5 h-3.5 text-[#175132]" /> : <WifiOff className="w-3.5 h-3.5 text-[#A62828]" />}
+              Connectivity
+            </span>
+            <span className="font-mono text-[10px]">{simOffline ? 'SIM' : 'BROWSER'}</span>
           </div>
-          <p className="text-xs text-[#525B54] dark:text-[#C5D1C7] leading-relaxed">
-            When connectivity becomes unavailable, the application can retain eligible reports
-            locally. Browser online flags do not prove backend reachability.
-          </p>
+          <div className={`text-lg font-semibold ${effectiveOnline ? 'text-[#175132] dark:text-[#8AD3A5]' : 'text-[#A62828]'}`}>
+            {simOffline ? 'Simulated Offline' : caps.online ? 'Reachable' : 'Disconnected'}
+          </div>
+          <dl className="text-xs space-y-1 pt-2 border-t border-[#E6E6E0] dark:border-[#24342C]">
+            <div className="flex justify-between"><dt className="text-[#59615C]">Type</dt><dd className="font-mono">{caps.connectionType}</dd></div>
+            <div className="flex justify-between"><dt className="text-[#59615C]">Last Sync</dt><dd className="font-mono">{lastSyncAt || 'Not yet'}</dd></div>
+          </dl>
         </article>
 
-        {/* C. Sensor Polling Budget */}
-        <article className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl p-5 flex flex-col justify-between gap-4">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2 text-xs text-[#525B54] dark:text-[#A8B9A0]">
-              <span className="font-medium flex items-center gap-1.5">
-                <Cpu className="w-3.5 h-3.5 text-[#183D32] dark:text-[#A8B9A0]" />
-                Sensor Polling Budget
-              </span>
-              <span className="font-semibold text-[#525B54] dark:text-[#A8B9A0]">PROPOSED</span>
+        <article className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24342C] rounded-lg p-5 space-y-3 flex flex-col justify-between">
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between text-xs text-[#59615C]">
+              <span className="inline-flex items-center gap-1.5 font-medium"><Bell className="w-3.5 h-3.5 text-[#13342A] dark:text-[#8CCAA0]" /> Alert Channel</span>
+              <span className="font-mono text-[10px] uppercase">{caps.notificationPermission}</span>
             </div>
-            <div className="text-lg font-semibold text-[#183D32] dark:text-[#EEF2EE]">
-              {selectedProfile.name}
+            <div className="text-lg font-semibold text-[#13342A] dark:text-[#F1F3EF]">
+              {caps.notificationsSupported ? 'Web API Ready' : 'Unsupported'}
             </div>
-            <dl className="space-y-1.5 text-xs pt-2 border-t border-[#E7E8E1] dark:border-[#24362D]">
-              <div className="flex justify-between gap-2">
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Motion API</dt>
-                <dd className="text-[#242824] dark:text-[#EEF2EE] font-medium">
-                  {caps.deviceMotionSupported ? 'Browser Supported' : 'Unsupported'}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Strategy</dt>
-                <dd className="text-[#242824] dark:text-[#C5D1C7] text-right">
-                  {selectedProfile.samplingStrategy}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Battery Impact</dt>
-                <dd className="text-[#64748B] dark:text-[#94A3B8]">Not measured</dd>
-              </div>
-            </dl>
           </div>
-          <p className="text-xs text-[#525B54] dark:text-[#C5D1C7] leading-relaxed">
-            Sensor sampling should be conservative and event-driven. Actual polling intervals
-            depend on device hardware, Android restrictions, and application state.
-          </p>
+          <button
+            type="button"
+            onClick={() => void handleTestBrowserNotification()}
+            className="w-full py-1.5 rounded-md bg-[#F6F6F2] dark:bg-[#0E1512] hover:bg-[#ECECE6] border border-[#D8D8D0] dark:border-[#293B32] text-xs font-medium text-[#13342A] dark:text-[#EDF0EC] cursor-pointer"
+          >
+            Test Browser Alert
+          </button>
         </article>
 
-        {/* D. Background Location */}
-        <article className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl p-5 flex flex-col justify-between gap-4">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2 text-xs text-[#525B54] dark:text-[#A8B9A0]">
-              <span className="font-medium flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5 text-[#183D32] dark:text-[#A8B9A0]" />
-                Background Location
-              </span>
-              <span className="font-semibold text-[#92400E] dark:text-[#FCD34D]">RESTRICTED</span>
+        <article className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24342C] rounded-lg p-5 space-y-3 flex flex-col justify-between">
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between text-xs text-[#59615C]">
+              <span className="inline-flex items-center gap-1.5 font-medium"><LocateFixed className="w-3.5 h-3.5 text-[#13342A] dark:text-[#8CCAA0]" /> Foreground GPS</span>
+              <span className="font-mono text-[10px] uppercase">{caps.geolocationPermission}</span>
             </div>
-            <div className="text-lg font-semibold text-[#92400E] dark:text-[#FCD34D] capitalize">
-              {caps.geolocationPermission === 'granted'
-                ? 'Foreground Only'
-                : caps.geolocationPermission === 'denied'
-                ? 'Denied'
-                : caps.geolocationPermission === 'unsupported'
-                ? 'Unsupported'
-                : 'Not Requested'}
+            <div className="text-sm font-semibold text-[#13342A] dark:text-[#F1F3EF] truncate">
+              {gpsTestResult || (caps.geolocationSupported ? 'Tab-Active Only' : 'Unsupported')}
             </div>
-            <dl className="space-y-1.5 text-xs pt-2 border-t border-[#E7E8E1] dark:border-[#24362D]">
-              <div className="flex justify-between gap-2">
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Background Track</dt>
-                <dd className="text-[#B91C1C] dark:text-[#FCA5A5] font-medium">Not Available</dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Accuracy</dt>
-                <dd className="text-[#64748B] dark:text-[#94A3B8]">Unavailable</dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Emergency Session</dt>
-                <dd className="text-[#242824] dark:text-[#C5D1C7]">No</dd>
-              </div>
-            </dl>
           </div>
-          <p className="text-xs text-[#525B54] dark:text-[#C5D1C7] leading-relaxed">
-            Background location may support updates only during an explicitly initiated emergency
-            session in the native Android application, subject to OS policies.
-          </p>
+          <button
+            type="button"
+            onClick={handleTestForegroundGps}
+            className="w-full py-1.5 rounded-md bg-[#F6F6F2] dark:bg-[#0E1512] hover:bg-[#ECECE6] border border-[#D8D8D0] dark:border-[#293B32] text-xs font-medium text-[#13342A] dark:text-[#EDF0EC] cursor-pointer"
+          >
+            Verify GPS Lock
+          </button>
         </article>
       </section>
 
-      {/* 3. INTERACTIVE PERMISSION READINESS CHECKLIST */}
-      <section className="space-y-5 pt-4 border-t border-[#E7E8E1] dark:border-[#24362D]">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div className="space-y-1.5 max-w-2xl">
-            <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#183D32] dark:text-[#EEF2EE]">
-              Android Permission Readiness
-            </h2>
-            <p className="text-sm text-[#525B54] dark:text-[#C5D1C7]">
-              Understand the permissions required by the proposed Android companion application.
-              Permission availability and service readiness are separate states.
-            </p>
-          </div>
-
-          {/* Summary Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[#F0EDE5] dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl px-4 py-3 text-xs shrink-0">
+      {/* 3. Battery Intelligence + Offline Queue Sync (real backend flush!) */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <div className="lg:col-span-6 bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24342C] rounded-lg p-5 flex flex-col gap-4">
+          <div className="flex items-start justify-between gap-2">
             <div>
-              <div className="text-[#525B54] dark:text-[#96A69A]">Reviewed</div>
-              <div className="font-mono tabular-nums text-base font-semibold text-[#183D32] dark:text-[#EEF2EE]">
-                {readinessSummary.reviewed}/{readinessSummary.total}
-              </div>
+              <h2 className="font-display text-2xl font-medium text-[#13342A] dark:text-[#F1F3EF]">Battery Intelligence</h2>
+              <p className="text-xs text-[#59615C] dark:text-[#9AA99E]">Proposed Android companion sampling profiles.</p>
             </div>
-            <div>
-              <div className="text-[#525B54] dark:text-[#96A69A]">Demo Granted</div>
-              <div className="font-mono tabular-nums text-base font-semibold text-[#525B54] dark:text-[#C5D1C7]">
-                {readinessSummary.simulatedGranted}
-              </div>
-            </div>
-            <div>
-              <div className="text-[#525B54] dark:text-[#96A69A]">Web Unavail.</div>
-              <div className="font-mono tabular-nums text-base font-semibold text-[#92400E] dark:text-[#FCD34D]">
-                {readinessSummary.unavailableInWeb}
-              </div>
-            </div>
-            <div>
-              <div className="text-[#525B54] dark:text-[#96A69A]">Native Conn.</div>
-              <div className="font-mono tabular-nums text-base font-semibold text-[#B91C1C] dark:text-[#FCA5A5]">
-                0
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {/* A. Nearby Devices – BLE */}
-          <div className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl p-5 flex flex-col justify-between gap-4">
-            <div className="space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2 text-[#183D32] dark:text-[#EEF2EE]">
-                  <Bluetooth className="w-4 h-4 shrink-0" />
-                  <h3 className="text-sm font-semibold">{PERMISSION_SPECS.ble.title}</h3>
-                </div>
-                <label className="flex items-center gap-2 text-[11px] font-medium text-[#525B54] dark:text-[#A8B9A0] shrink-0 cursor-pointer">
-                  <span>DEMO</span>
-                  <input
-                    type="checkbox"
-                    checked={simPermissions.ble}
-                    disabled={simulationPaused}
-                    onChange={() => toggleSimPermission('ble')}
-                    className="w-4 h-4 accent-[#183D32] cursor-pointer disabled:cursor-not-allowed"
-                    aria-label="Simulate BLE permission readiness"
-                  />
-                </label>
-              </div>
-              <p className="text-xs text-[#525B54] dark:text-[#C5D1C7] leading-relaxed">
-                {PERMISSION_SPECS.ble.shortPurpose}
-              </p>
-              <dl className="grid grid-cols-2 gap-y-1.5 gap-x-4 text-xs pt-2 border-t border-[#E7E8E1] dark:border-[#24362D]">
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Demo State</dt>
-                <dd className="text-right font-medium text-[#242824] dark:text-[#EEF2EE]">
-                  {simPermissions.ble ? 'Simulated Granted (DEMO)' : 'Not Granted'}
-                </dd>
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Android Compat.</dt>
-                <dd className="text-right text-[#242824] dark:text-[#C5D1C7]">Android 12+ split perms</dd>
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Web Bluetooth API</dt>
-                <dd className="text-right text-[#242824] dark:text-[#C5D1C7]">
-                  {caps.bluetoothApiSupported ? 'API Exposed (fg only)' : 'Unavailable'}
-                </dd>
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Bluetooth Radio</dt>
-                <dd className="text-right text-[#64748B] dark:text-[#94A3B8]">Unknown</dd>
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Native Integration</dt>
-                <dd className="text-right font-medium text-[#92400E] dark:text-[#FCD34D]">Pending</dd>
-              </dl>
-            </div>
-            <div className="pt-2 border-t border-[#E7E8E1] dark:border-[#24362D] flex items-center justify-between gap-3">
-              <span className="text-[11px] text-[#525B54] dark:text-[#96A69A]">
-                Permission does not create live multi-hop BLE mesh.
-              </span>
-              <button
-                type="button"
-                onClick={() => openGuidance('ble')}
-                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[#E7E8E1] dark:border-[#2E4539] text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] transition-colors whitespace-nowrap cursor-pointer"
-              >
-                {PERMISSION_SPECS.ble.buttonLabel}
-              </button>
-            </div>
+            <BatteryCharging className="w-4 h-4 text-[#13342A] dark:text-[#8CCAA0] shrink-0 mt-1" />
           </div>
 
-          {/* B. Background Location */}
-          <div className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl p-5 flex flex-col justify-between gap-4">
-            <div className="space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2 text-[#183D32] dark:text-[#EEF2EE]">
-                  <MapPin className="w-4 h-4 shrink-0" />
-                  <h3 className="text-sm font-semibold">{PERMISSION_SPECS.location.title}</h3>
-                </div>
-                <label className="flex items-center gap-2 text-[11px] font-medium text-[#525B54] dark:text-[#A8B9A0] shrink-0 cursor-pointer">
-                  <span>DEMO</span>
-                  <input
-                    type="checkbox"
-                    checked={simPermissions.location}
-                    disabled={simulationPaused}
-                    onChange={() => toggleSimPermission('location')}
-                    className="w-4 h-4 accent-[#183D32] cursor-pointer disabled:cursor-not-allowed"
-                    aria-label="Simulate background location readiness"
-                  />
-                </label>
-              </div>
-              <p className="text-xs text-[#525B54] dark:text-[#C5D1C7] leading-relaxed">
-                {PERMISSION_SPECS.location.shortPurpose}
-              </p>
-              <dl className="grid grid-cols-2 gap-y-1.5 gap-x-4 text-xs pt-2 border-t border-[#E7E8E1] dark:border-[#24362D]">
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Foreground Perm.</dt>
-                <dd className="text-right text-[#242824] dark:text-[#EEF2EE] capitalize">
-                  {caps.geolocationPermission}
-                </dd>
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Background Perm.</dt>
-                <dd className="text-right font-medium text-[#242824] dark:text-[#EEF2EE]">
-                  {simPermissions.location ? 'Simulated (DEMO)' : 'Not Available'}
-                </dd>
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Location Services</dt>
-                <dd className="text-right text-[#242824] dark:text-[#C5D1C7]">
-                  {caps.geolocationSupported ? 'Browser API Present' : 'Unsupported'}
-                </dd>
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Native Impl.</dt>
-                <dd className="text-right font-medium text-[#92400E] dark:text-[#FCD34D]">Pending</dd>
-              </dl>
-            </div>
-            <div className="pt-2 border-t border-[#E7E8E1] dark:border-[#24362D] flex items-center justify-between gap-3">
-              <span className="text-[11px] text-[#525B54] dark:text-[#96A69A]">
-                Never requested during routine onboarding.
-              </span>
-              <button
-                type="button"
-                onClick={() => openGuidance('location')}
-                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[#E7E8E1] dark:border-[#2E4539] text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] transition-colors whitespace-nowrap cursor-pointer"
-              >
-                {PERMISSION_SPECS.location.buttonLabel}
-              </button>
-            </div>
-          </div>
-
-          {/* C. Battery Optimization */}
-          <div className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl p-5 flex flex-col justify-between gap-4">
-            <div className="space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2 text-[#183D32] dark:text-[#EEF2EE]">
-                  <BatteryCharging className="w-4 h-4 shrink-0" />
-                  <h3 className="text-sm font-semibold">{PERMISSION_SPECS.battery.title}</h3>
-                </div>
-                <label className="flex items-center gap-2 text-[11px] font-medium text-[#525B54] dark:text-[#A8B9A0] shrink-0 cursor-pointer">
-                  <span>DEMO</span>
-                  <input
-                    type="checkbox"
-                    checked={simPermissions.battery}
-                    disabled={simulationPaused}
-                    onChange={() => toggleSimPermission('battery')}
-                    className="w-4 h-4 accent-[#183D32] cursor-pointer disabled:cursor-not-allowed"
-                    aria-label="Simulate battery optimization review"
-                  />
-                </label>
-              </div>
-              <p className="text-xs text-[#525B54] dark:text-[#C5D1C7] leading-relaxed">
-                {PERMISSION_SPECS.battery.shortPurpose}
-              </p>
-              <dl className="grid grid-cols-2 gap-y-1.5 gap-x-4 text-xs pt-2 border-t border-[#E7E8E1] dark:border-[#24362D]">
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Optimization Status</dt>
-                <dd className="text-right font-medium text-[#242824] dark:text-[#EEF2EE]">
-                  {simPermissions.battery ? 'Simulated Exempt (DEMO)' : 'Unknown'}
-                </dd>
-                <dt className="text-[#525B54] dark:text-[#96A69A]">OEM Battery Mgr.</dt>
-                <dd className="text-right text-[#64748B] dark:text-[#94A3B8]">Device-specific</dd>
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Exec. Reliability</dt>
-                <dd className="text-right text-[#64748B] dark:text-[#94A3B8]">Not Tested</dd>
-              </dl>
-            </div>
-            <div className="pt-2 border-t border-[#E7E8E1] dark:border-[#24362D] flex items-center justify-between gap-3">
-              <span className="text-[11px] text-[#525B54] dark:text-[#96A69A]">
-                No silent exemptions — user controls OS settings.
-              </span>
-              <button
-                type="button"
-                onClick={() => openGuidance('battery')}
-                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[#E7E8E1] dark:border-[#2E4539] text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] transition-colors whitespace-nowrap cursor-pointer"
-              >
-                {PERMISSION_SPECS.battery.buttonLabel}
-              </button>
-            </div>
-          </div>
-
-          {/* D. Notifications */}
-          <div className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl p-5 flex flex-col justify-between gap-4">
-            <div className="space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2 text-[#183D32] dark:text-[#EEF2EE]">
-                  <Bell className="w-4 h-4 shrink-0" />
-                  <h3 className="text-sm font-semibold">{PERMISSION_SPECS.notifications.title}</h3>
-                </div>
-                <label className="flex items-center gap-2 text-[11px] font-medium text-[#525B54] dark:text-[#A8B9A0] shrink-0 cursor-pointer">
-                  <span>DEMO</span>
-                  <input
-                    type="checkbox"
-                    checked={simPermissions.notifications}
-                    disabled={simulationPaused}
-                    onChange={() => toggleSimPermission('notifications')}
-                    className="w-4 h-4 accent-[#183D32] cursor-pointer disabled:cursor-not-allowed"
-                    aria-label="Simulate notification permission readiness"
-                  />
-                </label>
-              </div>
-              <p className="text-xs text-[#525B54] dark:text-[#C5D1C7] leading-relaxed">
-                {PERMISSION_SPECS.notifications.shortPurpose}
-              </p>
-              <dl className="grid grid-cols-2 gap-y-1.5 gap-x-4 text-xs pt-2 border-t border-[#E7E8E1] dark:border-[#24362D]">
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Browser Permission</dt>
-                <dd className="text-right font-medium text-[#242824] dark:text-[#EEF2EE] capitalize">
-                  {caps.notificationPermission}
-                </dd>
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Demo State</dt>
-                <dd className="text-right text-[#242824] dark:text-[#C5D1C7]">
-                  {simPermissions.notifications ? 'Simulated Enabled (DEMO)' : 'Not Enabled'}
-                </dd>
-                <dt className="text-[#525B54] dark:text-[#96A69A]">Alert Channels</dt>
-                <dd className="text-right text-[#92400E] dark:text-[#FCD34D]">Pending Native App</dd>
-              </dl>
-            </div>
-            <div className="pt-2 border-t border-[#E7E8E1] dark:border-[#24362D] flex items-center justify-between gap-3">
-              <span className="text-[11px] text-[#525B54] dark:text-[#96A69A]">
-                Depends on OS permission &amp; Do Not Disturb rules.
-              </span>
-              <button
-                type="button"
-                onClick={() => openGuidance('notifications')}
-                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[#E7E8E1] dark:border-[#2E4539] text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] transition-colors whitespace-nowrap cursor-pointer"
-              >
-                {PERMISSION_SPECS.notifications.buttonLabel}
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. BACKGROUND MONITORING LIFECYCLE */}
-      <section className="space-y-5 pt-4 border-t border-[#E7E8E1] dark:border-[#24362D]">
-        <div className="space-y-1">
-          <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#183D32] dark:text-[#EEF2EE]">
-            Background Monitoring Lifecycle
-          </h2>
-          <p className="text-sm text-[#525B54] dark:text-[#C5D1C7]">
-            Proposed five-stage workflow balancing preparedness, offline resilience, and Android
-            execution limits.
-          </p>
-        </div>
-
-        <div className="relative grid grid-cols-1 md:grid-cols-5 gap-4">
-          {LIFECYCLE_STAGES.map((stage, idx) => (
-            <div
-              key={stage.step}
-              className="relative bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl p-4 flex flex-col gap-3"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-xs font-semibold text-[#183D32] dark:text-[#A8B9A0]">
-                  Stage {stage.step}
-                </span>
-                {idx < LIFECYCLE_STAGES.length - 1 && (
-                  <ArrowRight
-                    className="hidden md:block w-3.5 h-3.5 text-[#A8B9A0] dark:text-[#4F6658]"
-                    aria-hidden="true"
-                  />
-                )}
-              </div>
-              <h3 className="text-sm font-semibold text-[#183D32] dark:text-[#EEF2EE] leading-snug">
-                {stage.title}
-              </h3>
-              <ul className="space-y-1.5 text-xs text-[#525B54] dark:text-[#C5D1C7] leading-relaxed flex-1">
-                {stage.bullets.map((b) => (
-                  <li key={b} className="flex items-start gap-1.5">
-                    <span className="text-[#A8B9A0] mt-0.5" aria-hidden="true">·</span>
-                    <span>{b}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="pt-2 border-t border-[#E7E8E1] dark:border-[#24362D] text-[11px] font-medium text-[#525B54] dark:text-[#A8B9A0]">
-                {stage.platformTag}
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* 5. BATTERY INTELLIGENCE & 6. OFFLINE CONTINUITY */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch pt-4 border-t border-[#E7E8E1] dark:border-[#24362D]">
-        {/* Battery Intelligence */}
-        <div className="lg:col-span-6 bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl p-6 flex flex-col gap-5">
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-            <div className="space-y-1">
-              <h2 className="font-display text-2xl font-semibold text-[#183D32] dark:text-[#EEF2EE]">
-                Battery Intelligence
-              </h2>
-              <p className="text-xs text-[#525B54] dark:text-[#C5D1C7]">
-                Proposed operating profiles — selecting a profile here does not control device
-                battery settings.
-              </p>
-            </div>
-            <div className="text-right text-xs shrink-0">
-              <div className="text-[#525B54] dark:text-[#96A69A]">Device Battery</div>
-              <div className="font-mono tabular-nums font-semibold text-[#183D32] dark:text-[#EEF2EE]">
-                {battery.available && battery.levelPct !== null
-                  ? `${battery.levelPct}%${battery.charging ? ' · Charging' : ''}`
-                  : 'Unavailable'}
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 p-1 bg-[#F0EDE5] dark:bg-[#101915] rounded-lg">
+          <div className="grid grid-cols-3 gap-1 p-1 bg-[#F6F6F2] dark:bg-[#0E1512] rounded-md border border-[#E2E2DC] dark:border-[#24342C]">
             {BATTERY_PROFILES.map((prof) => (
               <button
                 key={prof.id}
                 type="button"
                 onClick={() => {
                   setBatteryProfileId(prof.id);
-                  appendEvent(
-                    `Previewed proposed battery profile: ${prof.name}. No hardware settings modified.`,
-                    'Simulation',
-                    'Battery Intelligence',
-                    'DEMO'
-                  );
+                  appendEvent(`Previewed ${prof.name} profile.`, 'Simulation', 'Battery Budget', 'DEMO');
                 }}
-                className={`px-3 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                className={`px-2 py-1.5 text-xs font-medium rounded-sm cursor-pointer ${
                   batteryProfileId === prof.id
-                    ? 'bg-white dark:bg-[#1F3128] text-[#183D32] dark:text-[#EEF2EE] shadow-xs'
-                    : 'text-[#525B54] dark:text-[#A8B9A0] hover:text-[#183D32] dark:hover:text-[#EEF2EE]'
+                    ? 'bg-[#13342A] text-white'
+                    : 'text-[#59615C] hover:text-[#13342A]'
                 }`}
               >
                 {prof.name.replace(' Mode', '')}
@@ -969,140 +660,97 @@ export const BackgroundMonitoringPage: React.FC = () => {
             ))}
           </div>
 
-          <div className="space-y-3 text-xs flex-1">
-            <div>
-              <div className="text-sm font-semibold text-[#183D32] dark:text-[#EEF2EE]">
-                {selectedProfile.name}
-                <span className="mx-2 text-[#B8B4A7]" aria-hidden="true">·</span>
-                <span className="font-normal text-[#525B54] dark:text-[#A8B9A0]">
-                  {selectedProfile.samplingStrategy}
-                </span>
-              </div>
-              <p className="text-[#525B54] dark:text-[#C5D1C7] mt-1 leading-relaxed">
-                {selectedProfile.summary}
-              </p>
+          <div className="space-y-2.5 text-xs flex-1">
+            <div className="font-semibold text-[#13342A] dark:text-[#F1F3EF]">
+              {selectedProfile.name} <span className="font-normal text-[#59615C]">· {selectedProfile.samplingStrategy}</span>
             </div>
-            <ul className="space-y-1.5 text-[#242824] dark:text-[#EEF2EE]">
+            <p className="text-[#59615C] dark:text-[#9AA99E] leading-relaxed">{selectedProfile.summary}</p>
+            <ul className="space-y-1.5 text-[#242C28] dark:text-[#DCE5DD]">
               {selectedProfile.behaviors.map((b) => (
                 <li key={b} className="flex items-start gap-2">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#183D32] dark:text-[#A8B9A0] shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#175132] dark:text-[#8AD3A5] shrink-0 mt-0.5" />
                   <span>{b}</span>
                 </li>
               ))}
             </ul>
           </div>
 
-          <div className="p-3 rounded-lg bg-[#F0EDE5] dark:bg-[#101915] border border-[#E7E8E1] dark:border-[#24362D] text-[11px] text-[#525B54] dark:text-[#A8B9A0] leading-relaxed space-y-1">
-            <p>{selectedProfile.caveat}</p>
-            <p>{battery.note}</p>
+          <div className="p-3 rounded-md bg-[#F6F6F2] dark:bg-[#0E1512] border border-[#E2E2DC] dark:border-[#24342C] text-[11px] text-[#59615C] dark:text-[#9AA99E]">
+            {battery.note}
           </div>
         </div>
 
-        {/* Offline Continuity & Local Queue Simulator */}
-        <div className="lg:col-span-6 bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl p-6 flex flex-col gap-5">
-          <div className="space-y-1">
-            <h2 className="font-display text-2xl font-semibold text-[#183D32] dark:text-[#EEF2EE]">
-              Offline Continuity
-            </h2>
-            <p className="text-xs text-[#525B54] dark:text-[#C5D1C7] leading-relaxed">
-              When network connectivity is interrupted, eligible reports may be stored locally and
-              synchronized when a connection returns. Offline BLE communication requires the native
-              Android companion app.
-            </p>
+        <div className="lg:col-span-6 bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24342C] rounded-lg p-5 flex flex-col gap-4">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="font-display text-2xl font-medium text-[#13342A] dark:text-[#F1F3EF]">Offline Continuity Queue</h2>
+              <p className="text-xs text-[#59615C] dark:text-[#9AA99E]">
+                Store check-ins locally offline and flush directly to <code className="font-mono text-[11px]">/api/v1/mesh/relay-sync</code>.
+              </p>
+            </div>
+            <span className={`font-mono text-[10px] px-1.5 py-0.5 rounded-sm ${lastSyncMode === 'server' ? 'bg-[#E9F3EC] text-[#175132]' : 'bg-[#F6F6F2] text-[#59615C]'}`}>
+              {lastSyncMode === 'server' ? 'SQLITE SYNCED' : backendStatus === 'online' ? 'API READY' : 'DEMO MODE'}
+            </span>
           </div>
 
-          <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3 py-3 border-y border-[#E7E8E1] dark:border-[#24362D] text-xs">
-            <div>
-              <dt className="text-[#525B54] dark:text-[#96A69A]">Network</dt>
-              <dd className="font-medium text-[#242824] dark:text-[#EEF2EE] mt-0.5">
-                {simOffline ? 'Sim. Offline' : caps.online ? 'Browser Online' : 'Offline'}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[#525B54] dark:text-[#96A69A]">Pending Demo</dt>
-              <dd className="font-mono tabular-nums font-semibold text-[#183D32] dark:text-[#EEF2EE] mt-0.5">
-                {pendingDemoQueueCount}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[#525B54] dark:text-[#96A69A]">BLE Companion</dt>
-              <dd className="font-medium text-[#92400E] dark:text-[#FCD34D] mt-0.5">Not Connected</dd>
-            </div>
-            <div>
-              <dt className="text-[#525B54] dark:text-[#96A69A]">Last Real Sync</dt>
-              <dd className="text-[#64748B] dark:text-[#94A3B8] mt-0.5">Unavailable</dd>
-            </div>
-            <div className="col-span-2">
-              <dt className="text-[#525B54] dark:text-[#96A69A]">Last Demo Simulation</dt>
-              <dd className="font-mono tabular-nums text-[#242824] dark:text-[#C5D1C7] mt-0.5">
-                {lastDemoSyncAt || 'Not run yet'}
-              </dd>
-            </div>
-          </dl>
-
-          {/* Simulated Offline Test Controls */}
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               disabled={simulationPaused}
-              onClick={handleToggleSimOffline}
-              className="px-3 py-2 text-xs font-medium rounded-lg border border-[#E7E8E1] dark:border-[#2E4539] bg-[#FAFAF7] dark:bg-[#101915] text-[#242824] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              onClick={() => {
+                setSimOffline((v) => !v);
+                appendEvent(simOffline ? 'Simulated recovery enabled.' : 'Simulated network loss enabled.', 'Simulation', 'Offline Queue', simOffline ? 'AVAILABLE' : 'RESTRICTED');
+              }}
+              className="px-3 py-2 text-xs font-medium rounded-md border border-[#D8D8D0] dark:border-[#293B32] bg-[#F6F6F2] dark:bg-[#0E1512] hover:bg-[#ECECE6] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <CloudOff className="w-3.5 h-3.5" />
-              {simOffline ? 'Simulate Recovery' : 'Simulate Connection Loss'}
+              {simOffline ? 'Restore Network' : 'Simulate Offline'}
             </button>
             <button
               type="button"
               disabled={simulationPaused}
-              onClick={handleAddDemoReport}
-              className="px-3 py-2 text-xs font-medium rounded-lg bg-[#183D32] text-[#FAFAF7] hover:bg-[#244B3B] flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              onClick={handleAddQueuedCheckIn}
+              className="px-3 py-2 text-xs font-medium rounded-md bg-[#13342A] hover:bg-[#0D251E] text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Plus className="w-3.5 h-3.5" />
-              Add Demo Report
+              Queue Check-In
             </button>
             <button
               type="button"
-              disabled={simulationPaused || syncingDemo || simOffline || pendingDemoQueueCount === 0}
-              onClick={handleRunSyncSimulation}
-              className="px-3 py-2 text-xs font-medium rounded-lg border border-[#183D32]/30 dark:border-[#A8B9A0]/35 bg-[#E8F0E7]/60 dark:bg-[#1A2B22] text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#E8F0E7] flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              disabled={simulationPaused || syncingQueue || simOffline || pendingQueueCount === 0}
+              onClick={() => void handleFlushQueue()}
+              className="px-3 py-2 text-xs font-medium rounded-md border border-[#13342A]/35 bg-[#EEF5F0] dark:bg-[#173022] text-[#13342A] dark:text-[#8AD3A5] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Upload className="w-3.5 h-3.5" />
-              {syncingDemo ? 'Simulating…' : 'Simulate Sync'}
+              {syncingQueue ? 'Syncing…' : backendStatus === 'online' ? 'Flush to SQLite' : 'Simulate Sync'}
             </button>
             {demoQueue.length > 0 && (
               <button
                 type="button"
-                onClick={handleClearDemoQueue}
-                className="px-3 py-2 text-xs font-medium rounded-lg text-[#525B54] hover:text-[#B91C1C] flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                onClick={() => {
+                  setDemoQueue([]);
+                  try { localStorage.removeItem(DEMO_QUEUE_KEY); } catch { /* ignore */ }
+                }}
+                className="px-2.5 py-2 text-xs text-[#59615C] hover:text-[#A62828] inline-flex items-center gap-1 cursor-pointer"
               >
-                <Trash2 className="w-3.5 h-3.5" />
-                Clear
+                <Trash2 className="w-3.5 h-3.5" /> Clear
               </button>
             )}
           </div>
 
-          {/* Demo Queue List */}
-          <div className="flex-1 rounded-lg border border-[#E7E8E1] dark:border-[#24362D] divide-y divide-[#E7E8E1] dark:divide-[#24362D] max-h-[210px] overflow-y-auto">
+          <div className="flex-1 rounded-md border border-[#E2E2DC] dark:border-[#24342C] divide-y divide-[#EFEFE9] dark:divide-[#1E2C25] max-h-[210px] overflow-y-auto">
             {demoQueue.length === 0 ? (
-              <div className="p-5 text-center text-xs text-[#525B54] dark:text-[#96A69A]">
-                Local demo queue is empty. Use &ldquo;Add Demo Report&rdquo; above to test offline
-                queueing without sending any real SOS request.
+              <div className="p-6 text-center text-xs text-[#59615C]">
+                Queue empty. Click “Queue Check-In” to test offline persistence and server flush.
               </div>
             ) : (
               demoQueue.map((item) => (
-                <div key={item.id} className="px-4 py-3 text-xs space-y-0.5">
+                <div key={item.id} className="px-4 py-2.5 text-xs space-y-0.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-[#242824] dark:text-[#EEF2EE] truncate">
-                      {item.title}
-                    </span>
-                    <span className={`font-semibold shrink-0 ${QUEUE_STATUS_STYLES[item.status]}`}>
-                      {item.status}
-                    </span>
+                    <span className="font-medium text-[#13342A] dark:text-[#F1F3EF] truncate">{item.title}</span>
+                    <span className={`font-mono text-[10px] font-medium shrink-0 ${QUEUE_STATUS_STYLES[item.status]}`}>{item.status}</span>
                   </div>
-                  <div className="flex items-center justify-between gap-2 font-mono tabular-nums text-[11px] text-[#525B54] dark:text-[#96A69A]">
-                    <span>{item.id} · {item.createdAt}</span>
-                    <span>DEMO ONLY</span>
-                  </div>
+                  <div className="font-mono text-[10.5px] text-[#59615C]">{item.id} · {item.createdAt}</div>
                 </div>
               ))
             )}
@@ -1110,218 +758,188 @@ export const BackgroundMonitoringPage: React.FC = () => {
         </div>
       </section>
 
-      {/* 7. MONITORING ACTIVITY TIMELINE */}
-      <section className="space-y-4 pt-4 border-t border-[#E7E8E1] dark:border-[#24362D]">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+      {/* 4. Android Permission Readiness Checklist */}
+      <section className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24342C] rounded-lg p-5 space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="font-display text-2xl font-semibold text-[#183D32] dark:text-[#EEF2EE]">
-              Monitoring Activity Timeline
-            </h2>
-            <p className="text-xs text-[#525B54] dark:text-[#C5D1C7]">
-              Actual browser events and explicitly labeled DEMO simulations recorded during this
-              session.
+            <h2 className="font-display text-2xl font-medium text-[#13342A] dark:text-[#F1F3EF]">Android Companion Permission Checklist</h2>
+            <p className="text-xs text-[#59615C] dark:text-[#9AA99E]">
+              Reviewed {readinessSummary.reviewed}/{readinessSummary.total} · Simulated granted: {readinessSummary.simulatedGranted} · Unavailable in web: {readinessSummary.unavailableInWeb}
             </p>
           </div>
-          <span className="text-[11px] text-[#525B54] dark:text-[#96A69A] font-mono tabular-nums">
-            {timeline.length} entries
-          </span>
         </div>
 
-        <div className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl overflow-x-auto">
-          <table className="w-full text-left text-xs min-w-[700px]">
-            <thead className="bg-[#F0EDE5]/70 dark:bg-[#101915] border-b border-[#E7E8E1] dark:border-[#24362D] text-[#525B54] dark:text-[#A8B9A0]">
-              <tr>
-                <th className="px-4 py-2.5 font-medium">Timestamp</th>
-                <th className="px-4 py-2.5 font-medium">Event</th>
-                <th className="px-4 py-2.5 font-medium">Platform</th>
-                <th className="px-4 py-2.5 font-medium">Source</th>
-                <th className="px-4 py-2.5 font-medium text-right">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E7E8E1] dark:divide-[#24362D]">
-              {timeline.map((evt) => (
-                <tr key={evt.id}>
-                  <td className="px-4 py-2.5 font-mono tabular-nums text-[#525B54] dark:text-[#A8B9A0] whitespace-nowrap">
-                    <span className="inline-flex items-center gap-1">
-                      <Clock className="w-3 h-3" />
-                      {evt.timestamp}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2.5 text-[#242824] dark:text-[#EEF2EE]">{evt.event}</td>
-                  <td className="px-4 py-2.5 text-[#525B54] dark:text-[#C5D1C7] whitespace-nowrap">
-                    {evt.platform}
-                  </td>
-                  <td className="px-4 py-2.5 text-[#525B54] dark:text-[#96A69A] whitespace-nowrap">
-                    {evt.source}
-                  </td>
-                  <td className={`px-4 py-2.5 font-semibold text-right whitespace-nowrap ${TIMELINE_STATUS_STYLES[evt.status]}`}>
-                    {evt.status}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {/* 8. WEB VS NATIVE ANDROID & PLATFORM LIMITATIONS */}
-      <section className="space-y-5 pt-4 border-t border-[#E7E8E1] dark:border-[#24362D]">
-        <div className="space-y-1">
-          <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#183D32] dark:text-[#EEF2EE]">
-            Web vs Native Android
-          </h2>
-          <p className="text-sm text-[#525B54] dark:text-[#C5D1C7]">
-            Clear boundary between the current browser prototype and the proposed Kotlin Android
-            companion application.
-          </p>
-        </div>
-
-        <div className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl overflow-x-auto">
-          <table className="w-full text-left text-xs min-w-[640px]">
-            <thead className="bg-[#F0EDE5]/70 dark:bg-[#101915] border-b border-[#E7E8E1] dark:border-[#24362D] text-[#525B54] dark:text-[#A8B9A0]">
-              <tr>
-                <th className="px-5 py-3 font-medium">Capability</th>
-                <th className="px-5 py-3 font-medium">Web Prototype (Current)</th>
-                <th className="px-5 py-3 font-medium">Proposed Native Android App</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E7E8E1] dark:divide-[#24362D]">
-              {PLATFORM_COMPARISON_ROWS.map((row) => (
-                <tr key={row.capability}>
-                  <td className="px-5 py-3.5 font-semibold text-[#183D32] dark:text-[#EEF2EE] whitespace-nowrap">
-                    {row.capability}
-                  </td>
-                  <td className="px-5 py-3.5 text-[#525B54] dark:text-[#C5D1C7] leading-relaxed">
-                    {row.web}
-                  </td>
-                  <td className="px-5 py-3.5 text-[#242824] dark:text-[#EEF2EE] leading-relaxed">
-                    {row.android}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
-          {[
-            {
-              title: 'Android Version & OEM Limits',
-              body: 'Foreground service types, BLE runtime permissions, and Doze enforcement change across Android versions and device manufacturers. An Android foreground service does not bypass all OS restrictions.',
-            },
-            {
-              title: 'Proposed Native Architecture',
-              body: 'Kotlin companion app using WorkManager for eligible deferrable tasks, justified foreground services only when active, Fused Location Provider, Notification Channels, and idempotent API sync.',
-            },
-            {
-              title: 'Privacy & Data Minimization',
-              body: 'Contextually request permissions, avoid unnecessary background location tracking or personal location logging, secure locally queued records, and always allow users to pause monitoring.',
-            },
-          ].map((card) => (
-            <div
-              key={card.title}
-              className="p-4 rounded-xl bg-[#F0EDE5]/70 dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] space-y-1.5"
-            >
-              <div className="font-semibold text-[#183D32] dark:text-[#EEF2EE] flex items-center gap-1.5">
-                <Smartphone className="w-3.5 h-3.5" />
-                {card.title}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {(['ble', 'location', 'battery', 'notifications'] as PermissionId[]).map((pid) => {
+            const spec = PERMISSION_SPECS[pid];
+            const Icon = pid === 'ble' ? Bluetooth : pid === 'location' ? MapPin : pid === 'battery' ? BatteryCharging : Bell;
+            return (
+              <div key={pid} className="p-4 rounded-md bg-[#F6F6F2] dark:bg-[#0E1512] border border-[#E2E2DC] dark:border-[#24342C] flex flex-col justify-between gap-3">
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-[#13342A] dark:text-[#F1F3EF]">
+                      <Icon className="w-4 h-4 shrink-0" />
+                      {spec.title}
+                    </div>
+                    <label className="inline-flex items-center gap-1.5 font-mono text-[10px] text-[#59615C] cursor-pointer">
+                      SIM
+                      <input type="checkbox" checked={simPermissions[pid]} disabled={simulationPaused} onChange={() => toggleSimPermission(pid)} className="accent-[#13342A]" />
+                    </label>
+                  </div>
+                  <p className="text-xs text-[#59615C] dark:text-[#9AA99E] leading-relaxed">{spec.shortPurpose}</p>
+                </div>
+                <div className="flex items-center justify-between pt-2 border-t border-[#E6E6E0] dark:border-[#24342C]">
+                  <span className="font-mono text-[10px] text-[#59615C]">{simPermissions[pid] ? 'SIMULATED READY' : 'PENDING APK'}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGuidanceId(pid);
+                      setReviewedPermissions((prev) => ({ ...prev, [pid]: true }));
+                    }}
+                    className="text-xs font-medium text-[#13342A] dark:text-[#8CCAA0] hover:underline cursor-pointer"
+                  >
+                    {spec.buttonLabel} →
+                  </button>
+                </div>
               </div>
-              <p className="text-[#525B54] dark:text-[#C5D1C7] leading-relaxed">{card.body}</p>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
-      {/* 9. CROSS-MODULE INTEGRATION */}
-      <section className="space-y-4 pt-4 border-t border-[#E7E8E1] dark:border-[#24362D]">
-        <div className="space-y-1">
-          <h2 className="font-display text-2xl font-semibold text-[#183D32] dark:text-[#EEF2EE]">
-            Cross-Module Integration
-          </h2>
-          <p className="text-xs text-[#525B54] dark:text-[#C5D1C7]">
-            How the proposed Android companion connects with the NeerNetra ecosystem.
-          </p>
+      {/* 5. Five-Stage Lifecycle + Web vs Native Table */}
+      <section className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+        <div className="xl:col-span-7 bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24342C] rounded-lg p-5 space-y-4">
+          <h2 className="font-display text-xl font-medium text-[#13342A] dark:text-[#F1F3EF]">5-Stage Monitoring Lifecycle</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
+            {LIFECYCLE_STAGES.map((stage) => (
+              <div key={stage.step} className="p-3 rounded-md bg-[#F6F6F2] dark:bg-[#0E1512] border border-[#E2E2DC] dark:border-[#24342C] space-y-1.5">
+                <span className="font-mono text-[10px] text-[#2E5E4A] dark:text-[#8CCAA0]">Stage {stage.step}</span>
+                <div className="text-xs font-semibold text-[#13342A] dark:text-[#F1F3EF] leading-snug">{stage.title}</div>
+                <div className="text-[10.5px] text-[#59615C] dark:text-[#8EA094]">{stage.platformTag}</div>
+              </div>
+            ))}
+          </div>
+          <div className="overflow-x-auto pt-2">
+            <table className="w-full text-left text-xs min-w-[520px]">
+              <thead className="border-b border-[#E2E2DC] dark:border-[#24342C] text-[#59615C]">
+                <tr>
+                  <th className="py-2 pr-3 font-medium">Capability</th>
+                  <th className="py-2 px-3 font-medium">Web Prototype</th>
+                  <th className="py-2 pl-3 font-medium">Android Companion</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EFEFE9] dark:divide-[#1E2C25]">
+                {PLATFORM_COMPARISON_ROWS.map((row) => (
+                  <tr key={row.capability}>
+                    <td className="py-2.5 pr-3 font-medium text-[#13342A] dark:text-[#F1F3EF] whitespace-nowrap">{row.capability}</td>
+                    <td className="py-2.5 px-3 text-[#59615C] dark:text-[#9AA99E]">{row.web}</td>
+                    <td className="py-2.5 pl-3 text-[#242C28] dark:text-[#DCE5DD]">{row.android}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {MODULE_INTEGRATION_LINKS.map((item) => (
+        <div className="xl:col-span-5 bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24342C] rounded-lg overflow-hidden flex flex-col">
+          <div className="px-5 py-3.5 border-b border-[#E2E2DC] dark:border-[#24342C] flex items-center justify-between">
+            <h2 className="font-display text-xl font-medium text-[#13342A] dark:text-[#F1F3EF]">Activity Log</h2>
             <button
-              key={item.target}
               type="button"
-              onClick={() => setActiveModule(item.target)}
-              className="text-left p-4 rounded-xl bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] hover:border-[#183D32]/50 dark:hover:border-[#A8B9A0]/50 transition-colors space-y-1.5 cursor-pointer"
+              onClick={handleExportTimelineCsv}
+              className="px-2.5 py-1 text-xs font-medium rounded-md border border-[#D8D8D0] dark:border-[#293B32] hover:bg-[#F6F6F2] inline-flex items-center gap-1 cursor-pointer"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-mono text-[#525B54] dark:text-[#A8B9A0]">
-                  Module {item.num}
-                </span>
-                <ArrowRight className="w-3.5 h-3.5 text-[#525B54] dark:text-[#A8B9A0]" />
-              </div>
-              <div className="text-sm font-semibold text-[#183D32] dark:text-[#EEF2EE]">
-                {item.title}
-              </div>
-              <p className="text-xs text-[#525B54] dark:text-[#C5D1C7] leading-relaxed">
-                {item.detail}
-              </p>
+              <Download className="w-3 h-3" /> CSV
             </button>
-          ))}
+          </div>
+          <div className="divide-y divide-[#EFEFE9] dark:divide-[#1E2C25] max-h-[340px] overflow-y-auto">
+            {timeline.map((evt) => (
+              <div key={evt.id} className="px-4 py-2.5 text-xs space-y-0.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[10px] text-[#59615C] inline-flex items-center gap-1"><Clock className="w-3 h-3" />{evt.timestamp}</span>
+                  <span className={`font-mono text-[9.5px] font-medium ${TIMELINE_STATUS_STYLES[evt.status]}`}>{evt.status}</span>
+                </div>
+                <div className="text-[#1D2420] dark:text-[#E2E8E3]">{evt.event}</div>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* 10. FINAL SAFETY & TRUST NOTICE */}
-      <section className="space-y-4 pt-4 border-t border-[#E7E8E1] dark:border-[#24362D]">
-        <div className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl p-5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-          <div className="p-3 rounded-lg bg-[#FAFAF7] dark:bg-[#101915] border border-[#E7E8E1] dark:border-[#24362D]">
-            <div className="text-[10px] font-medium uppercase tracking-wider text-[#525B54] dark:text-[#98ADA0]">Battery Budget Target</div>
-            <div className="text-base font-bold text-[#183D32] dark:text-[#EEF2EE] mt-0.5 tabular-nums">&lt; 5% Impact</div>
-            <p className="text-[11px] text-[#525B54] dark:text-[#96A69A] mt-0.5">Passive BLE scanning &amp; Android Doze bypass logic.</p>
+      {/* 6. Documentary Field Readiness Strip */}
+      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <article className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24342C] rounded-lg overflow-hidden">
+          <div className="aspect-[16/9] overflow-hidden bg-[#E7EAE5]">
+            <img src={PHOTO_ASSETS.monitorFieldReadiness} alt="Preparedness kit with phone, power bank, dry pouch, and river map" className="w-full h-full object-cover" loading="lazy" />
           </div>
-          <div className="p-3 rounded-lg bg-[#FAFAF7] dark:bg-[#101915] border border-[#E7E8E1] dark:border-[#24362D]">
-            <div className="text-[10px] font-medium uppercase tracking-wider text-[#525B54] dark:text-[#98ADA0]">Siren Penetration</div>
-            <div className="text-base font-bold text-[#183D32] dark:text-[#EEF2EE] mt-0.5">DND Bypass</div>
-            <p className="text-[11px] text-[#525B54] dark:text-[#96A69A] mt-0.5">Full-screen lock alerts &amp; looping sirens during flash floods.</p>
-          </div>
-          <div className="p-3 rounded-lg bg-[#FAFAF7] dark:bg-[#101915] border border-[#E7E8E1] dark:border-[#24362D]">
-            <div className="text-[10px] font-medium uppercase tracking-wider text-[#525B54] dark:text-[#98ADA0]">Auto-SOS Fail-Safe</div>
-            <div className="text-base font-bold text-[#183D32] dark:text-[#EEF2EE] mt-0.5 tabular-nums">15% Battery Save</div>
-            <p className="text-[11px] text-[#525B54] dark:text-[#96A69A] mt-0.5">Dispatches last GPS before device power-off (native APK).</p>
-          </div>
-        </div>
-
-        <div className="p-5 rounded-xl bg-[#FFFBEB] dark:bg-[#2A2211] border border-[#FDE68A] dark:border-[#5C491D] flex items-start gap-3 text-xs text-[#92400E] dark:text-[#FCD34D]">
-          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-          <div className="space-y-1.5 leading-relaxed">
-            <div className="font-semibold">Safety &amp; Transparency Notice</div>
-            <p>
-              Background monitoring depends on device compatibility, Android permissions, battery
-              settings, and operating-system restrictions. The current NeerNetra web prototype
-              demonstrates the proposed workflow but does not provide persistent Android background
-              services, guaranteed BLE relaying, or locked-screen GPS tracking. Emergency
-              communication and report delivery must always display their actual confirmation
-              status.
+          <div className="p-4 space-y-1">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#2E5E4A] dark:text-[#8CCAA0]">Power Resilience</div>
+            <h3 className="font-display text-lg font-medium text-[#13342A] dark:text-[#F1F3EF]">15% Low-Battery Auto-Save</h3>
+            <p className="text-xs text-[#59615C] dark:text-[#9AA99E] leading-relaxed">
+              Native companion caches last GPS altitude and triage details before power-off during prolonged grid outages.
             </p>
           </div>
-        </div>
-
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#525B54] dark:text-[#A8B9A0] pt-2">
-          <span className="flex items-center gap-1.5">
-            <ShieldCheck className="w-4 h-4 text-[#183D32] dark:text-[#A8B9A0]" />
-            Browser APIs checked {caps.checkedAt}
-            <span aria-hidden="true">·</span>
-            Service Worker: {caps.serviceWorkerSupported ? 'Supported' : 'Unsupported'}
-            <span aria-hidden="true">·</span>
-            Local Storage: {caps.localStorageAvailable ? 'Available' : 'Unavailable'}
-          </span>
-          <span className="font-display font-semibold text-[#183D32] dark:text-[#EEF2EE]">
-            NeerNetra – Predict. Protect. Prepare.
-          </span>
-        </div>
-
-        <div className="text-[11px] text-[#525B54] dark:text-[#96A69A] flex items-center gap-1.5">
-          <Info className="w-3.5 h-3.5 shrink-0" />
-          Team CipherNova · Module 11 UI demonstrates proposed Android companion behavior without fabricating native telemetry.
-        </div>
+        </article>
+        <article className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24342C] rounded-lg overflow-hidden">
+          <div className="aspect-[16/9] overflow-hidden bg-[#E7EAE5]">
+            <img src={PHOTO_ASSETS.floodBlackout} alt="Flooded evening street during power blackout" className="w-full h-full object-cover" loading="lazy" />
+          </div>
+          <div className="p-4 space-y-1">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#7D5312] dark:text-[#DFC07A]">Cellular Blackouts</div>
+            <h3 className="font-display text-lg font-medium text-[#13342A] dark:text-[#F1F3EF]">Store-and-Forward Sync</h3>
+            <p className="text-xs text-[#59615C] dark:text-[#9AA99E] leading-relaxed">
+              Eligible updates stay queued locally without draining radio battery on doomed retries until a gateway returns.
+            </p>
+          </div>
+        </article>
+        <article className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24342C] rounded-lg overflow-hidden">
+          <div className="aspect-[16/9] overflow-hidden bg-[#E7EAE5]">
+            <img src={PHOTO_ASSETS.evacShelter} alt="Elevated community flood shelter during monsoon" className="w-full h-full object-cover" loading="lazy" />
+          </div>
+          <div className="p-4 space-y-1">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#2E5E4A] dark:text-[#8CCAA0]">Native Companion</div>
+            <h3 className="font-display text-lg font-medium text-[#13342A] dark:text-[#F1F3EF]">Doze-Aware Alert Delivery</h3>
+            <p className="text-xs text-[#59615C] dark:text-[#9AA99E] leading-relaxed">
+              Android Notification Channels prioritize verified evacuation directives without violating OS permission rules.
+            </p>
+          </div>
+        </article>
       </section>
+
+      {/* 7. Cross-Module Links */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        {MODULE_INTEGRATION_LINKS.map((item) => (
+          <button
+            key={item.target}
+            type="button"
+            onClick={() => setActiveModule(item.target)}
+            className="text-left p-4 rounded-lg bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24342C] hover:border-[#13342A]/50 transition-colors space-y-1 cursor-pointer"
+          >
+            <div className="flex items-center justify-between text-[10.5px] font-mono text-[#59615C]">
+              <span>Module {item.num}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </div>
+            <div className="text-sm font-semibold text-[#13342A] dark:text-[#F1F3EF]">{item.title}</div>
+            <p className="text-xs text-[#59615C] dark:text-[#9AA99E] leading-relaxed">{item.detail}</p>
+          </button>
+        ))}
+      </section>
+
+      <div className="p-4 rounded-lg bg-[#F8F1E1] dark:bg-[#271F10] border border-[#E8D8B5] dark:border-[#493A1C] flex items-start gap-3 text-xs text-[#6B460F] dark:text-[#DFC07A]">
+        <Info className="w-4 h-4 shrink-0 mt-0.5" />
+        <p className="leading-relaxed">
+          <strong>Transparency Note:</strong> Browser checks reflect real Web APIs (<code className="font-mono text-[11px]">navigator.onLine</code>, <code className="font-mono text-[11px]">Notification</code>, <code className="font-mono text-[11px]">Geolocation</code>, <code className="font-mono text-[11px]">getBattery</code>, <code className="font-mono text-[11px]">/api/v1/health</code>). Persistent locked-screen BLE mesh relaying requires the separate Kotlin Android companion APK.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#59615C] dark:text-[#8EA094]">
+        <span className="inline-flex items-center gap-1.5">
+          <ShieldCheck className="w-4 h-4 text-[#13342A] dark:text-[#8CCAA0]" />
+          Service Worker: {caps.serviceWorkerSupported ? 'Supported' : 'Unsupported'} · LocalStorage: {caps.localStorageAvailable ? 'Ready' : 'Unavailable'} · Checked {caps.checkedAt}
+        </span>
+        <span className="inline-flex items-center gap-1.5"><Smartphone className="w-3.5 h-3.5" /> Team CipherNova · NeerNetra</span>
+      </div>
 
       <PermissionGuidanceModal
         spec={guidanceId ? PERMISSION_SPECS[guidanceId] : null}

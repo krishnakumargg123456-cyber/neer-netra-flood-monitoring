@@ -31,17 +31,17 @@ function resolveReportCoords(report: CommunityReport, basins: RiverBasin[]): [nu
 
 function getMarkerColor(report: CommunityReport): string {
   if (report.category === 'Official Announcement' || report.verification === 'Verified Authority') {
-    if (report.category === 'Shelter Update') return '#15803D'; // Green
-    return '#1D4ED8'; // Blue
+    if (report.category === 'Shelter Update') return '#175132'; // Deep Pine
+    return '#0B6A88'; // Editorial Cerulean
   }
-  if (report.category === 'Shelter Update') return '#15803D'; // Green
+  if (report.category === 'Shelter Update') return '#175132';
   if (report.severity === 'Critical' || report.category === 'Rescue Assistance' || report.category === 'Assistance Request') {
-    return '#D94343'; // Red
+    return '#A62828'; // Deep Crimson
   }
   if (report.severity === 'High' || report.category === 'Road Blockage') {
-    return '#E99A38'; // Orange
+    return '#B45309'; // Ochre Amber
   }
-  return '#D9A52B'; // Yellow
+  return '#7D5312'; // Warm Bronze
 }
 
 function getReportLayerKey(report: CommunityReport): LayerKey {
@@ -125,13 +125,13 @@ export const CommunityUpdatesMap: React.FC<CommunityUpdatesMapProps> = ({
             id: 'states-line',
             type: 'line',
             source: 'states',
-            paint: { 'line-color': '#183D32', 'line-width': 0.9, 'line-opacity': 0.4 },
+            paint: { 'line-color': '#13342A', 'line-width': 0.9, 'line-opacity': 0.4 },
           },
           {
             id: 'rivers-line',
             type: 'line',
             source: 'rivers',
-            paint: { 'line-color': '#0E7490', 'line-width': 1.5, 'line-opacity': 0.55 },
+            paint: { 'line-color': '#0B6A88', 'line-width': 1.5, 'line-opacity': 0.55 },
           },
           {
             id: 'reports-halo',
@@ -276,11 +276,11 @@ export const CommunityUpdatesMap: React.FC<CommunityUpdatesMapProps> = ({
       <div className="px-4 py-3 border-b border-[#E7E8E1] dark:border-[#24362D] flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
           {[
-            { k: 'water' as LayerKey, label: 'Water Level Reports', dot: '#D9A52B' },
-            { k: 'roads' as LayerKey, label: 'Road Blockages', dot: '#E99A38' },
-            { k: 'shelters' as LayerKey, label: 'Shelter Locations', dot: '#15803D' },
-            { k: 'rescue' as LayerKey, label: 'Rescue Assistance', dot: '#D94343' },
-            { k: 'authority' as LayerKey, label: 'Verified Authority Updates', dot: '#1D4ED8' },
+            { k: 'water' as LayerKey, label: 'Water Level Reports', dot: '#7D5312' },
+            { k: 'roads' as LayerKey, label: 'Road Blockages', dot: '#B45309' },
+            { k: 'shelters' as LayerKey, label: 'Shelter Locations', dot: '#175132' },
+            { k: 'rescue' as LayerKey, label: 'Rescue Assistance', dot: '#A62828' },
+            { k: 'authority' as LayerKey, label: 'Verified Authority Updates', dot: '#0B6A88' },
           ].map((l) => (
             <button
               key={l.k}
@@ -337,9 +337,9 @@ export const CommunityUpdatesMap: React.FC<CommunityUpdatesMapProps> = ({
         </div>
 
         <div className="hidden sm:flex absolute bottom-8 left-3 z-10 flex-wrap items-center gap-2.5 bg-white/95 dark:bg-[#16221C]/95 border border-[#DCDAD0] dark:border-[#24362D] rounded-lg px-2.5 py-1.5 text-[10.5px] shadow-sm pointer-events-none">
-          <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#D94343]" /> Critical</span>
-          <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#E99A38]" /> High-Priority</span>
-          <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#D9A52B]" /> Observation</span>
+          <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#A62828]" /> Critical</span>
+          <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#B45309]" /> High-Priority</span>
+          <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#7D5312]" /> Observation</span>
           <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#15803D]" /> Verified Shelter</span>
           <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#1D4ED8]" /> Authority Update</span>
         </div>

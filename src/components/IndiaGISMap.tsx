@@ -16,11 +16,13 @@ import {
   type MonitoringStation,
   type RiverGeoFeature,
   VERIFIED_MONITORING_STATIONS,
-  fetchRainViewerTileUrl,
+  fetchRainViewerRadarFrames,
   getZoomTier,
+  type RadarFrameInfo,
 } from '../data/geoDataService';
 import { FLOOD_RISK_PALETTE, getHistoricalRisk } from '../data/floodRiskOverlay';
-import type { RescueTeam, RiverBasin, SafeShelter, SOSRequest } from '../types';
+import type { RescueTeam, RiverBasin, RoadSegment, SafeShelter, SOSRequest } from '../types';
+import type { NasaEonetEvent } from '../data/apiClient';
 
 export interface MapFlyTarget {
   lat: number;
@@ -38,6 +40,7 @@ export interface MapClickPayload {
   hintDistrict?: string;
   fromGeoJsonBoundary?: boolean;
   fromStation?: MonitoringStation;
+  fromGPS?: boolean;
 }
 
 export interface StateIndexEntry {
@@ -69,10 +72,17 @@ interface IndiaGISMapProps {
   showStations: boolean;
   showEmergency?: boolean;
   showRescue?: boolean;
+  showRoads?: boolean;
+  showHazards?: boolean;
+  preferBackendRadar?: boolean;
+  radarFrameUrl?: string | null;
   basins?: RiverBasin[];
   sosRequests?: SOSRequest[];
   rescueTeams?: RescueTeam[];
   shelters?: SafeShelter[];
+  roads?: RoadSegment[];
+  eonetHazards?: NasaEonetEvent[];
+  activeRouteCoords?: [number, number][] | null;
   highlightedBasin?: ConfigurableBasinRegion | null;
   flyTarget: MapFlyTarget | null;
   selectedPoint: { lat: number; lng: number; label: string } | null;
@@ -90,9 +100,11 @@ interface IndiaGISMapProps {
   onSelectSOS?: (sos: SOSRequest) => void;
   onSelectShelter?: (shelter: SafeShelter) => void;
   onSelectRescueTeam?: (team: RescueTeam) => void;
+  onSelectHazard?: (hazard: NasaEonetEvent) => void;
   onZoomChange: (zoom: number) => void;
   onCenterChange?: (coords: { lat: number; lng: number }) => void;
   onRadarStatusChange?: (status: string | null) => void;
+  onRadarFramesLoaded?: (frames: RadarFrameInfo[]) => void;
   heightClass?: string;
 }
 
@@ -203,10 +215,17 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
   showStations,
   showEmergency = false,
   showRescue = false,
+  showRoads = false,
+  showHazards = false,
+  preferBackendRadar = false,
+  radarFrameUrl = null,
   basins = [],
   sosRequests = [],
   rescueTeams = [],
   shelters = [],
+  roads = [],
+  eonetHazards = [],
+  activeRouteCoords = null,
   highlightedBasin = null,
   flyTarget,
   selectedPoint,
@@ -222,9 +241,11 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
   onSelectSOS,
   onSelectShelter,
   onSelectRescueTeam,
+  onSelectHazard,
   onZoomChange,
   onCenterChange,
   onRadarStatusChange,
+  onRadarFramesLoaded,
   heightClass = 'h-[520px] sm:h-[600px]',
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -244,6 +265,10 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
   const stationsGroupRef = useRef<L.LayerGroup | null>(null);
   const emergencyGroupRef = useRef<L.LayerGroup | null>(null);
   const rescueGroupRef = useRef<L.LayerGroup | null>(null);
+  const roadsGroupRef = useRef<L.LayerGroup | null>(null);
+  const hazardsGroupRef = useRef<L.LayerGroup | null>(null);
+  const routeLineRef = useRef<L.LayerGroup | null>(null);
+  const selectedHaloRef = useRef<L.CircleMarker | null>(null);
   const selectedMarkerRef = useRef<L.CircleMarker | null>(null);
 
   const [geoDataVersion, setGeoDataVersion] = useState(0);
@@ -260,6 +285,7 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
     onSelectSOS,
     onSelectShelter,
     onSelectRescueTeam,
+    onSelectHazard,
     onZoomChange,
     onCenterChange,
     onRiversLoaded,
@@ -267,6 +293,7 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
     onAllDistrictsIndexLoaded,
     onBiharDistrictListLoaded,
     onRadarStatusChange,
+    onRadarFramesLoaded,
   });
   callbacksRef.current = {
     onSelectLocation,
@@ -274,6 +301,7 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
     onSelectSOS,
     onSelectShelter,
     onSelectRescueTeam,
+    onSelectHazard,
     onZoomChange,
     onCenterChange,
     onRiversLoaded,
@@ -281,6 +309,7 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
     onAllDistrictsIndexLoaded,
     onBiharDistrictListLoaded,
     onRadarStatusChange,
+    onRadarFramesLoaded,
   };
 
   // Initialize Leaflet Map once (Canvas renderer for buttery 60fps across 726 districts + 36 states + 43 rivers)
@@ -322,6 +351,9 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
     stationsGroupRef.current = L.layerGroup().addTo(map);
     emergencyGroupRef.current = L.layerGroup().addTo(map);
     rescueGroupRef.current = L.layerGroup().addTo(map);
+    roadsGroupRef.current = L.layerGroup().addTo(map);
+    hazardsGroupRef.current = L.layerGroup().addTo(map);
+    routeLineRef.current = L.layerGroup().addTo(map);
 
     // Fallback click anywhere on map (when not clicking a vector feature)
     map.on('click', (e: L.LeafletMouseEvent) => {
@@ -528,6 +560,7 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
       riversLayerRef.current = null;
       basinBoxLayerRef.current = null;
       selectedMarkerRef.current = null;
+      selectedHaloRef.current = null;
     };
   }, []);
 
@@ -563,20 +596,31 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
     }
 
     if (layerMode === 'rainfall') {
+      if (radarFrameUrl) {
+        radarTileRef.current = L.tileLayer(radarFrameUrl, {
+          maxZoom: 12,
+          opacity: 0.65,
+        }).addTo(map);
+        return;
+      }
       let cancelled = false;
       callbacksRef.current.onRadarStatusChange?.('Loading live RainViewer radar...');
-      fetchRainViewerTileUrl().then((info) => {
+      fetchRainViewerRadarFrames(preferBackendRadar).then((frames) => {
         if (cancelled || !mapRef.current) return;
-        if (!info) {
+        callbacksRef.current.onRadarFramesLoaded?.(frames);
+        if (frames.length === 0) {
           callbacksRef.current.onRadarStatusChange?.(
             'Live radar feed unavailable — click any point for Open-Meteo rainfall'
           );
           return;
         }
-        callbacksRef.current.onRadarStatusChange?.(`Live Radar: ${info.timeLabel} (RainViewer)`);
-        radarTileRef.current = L.tileLayer(info.tileUrl, {
+        const latest = frames[frames.length - 1];
+        callbacksRef.current.onRadarStatusChange?.(
+          `Live Radar: ${latest.timeLabel} (RainViewer · ${frames.length} frames)`
+        );
+        radarTileRef.current = L.tileLayer(latest.tileUrl, {
           maxZoom: 12,
-          opacity: 0.62,
+          opacity: 0.65,
         }).addTo(mapRef.current);
       });
       return () => {
@@ -584,8 +628,12 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
       };
     } else {
       callbacksRef.current.onRadarStatusChange?.(null);
+      callbacksRef.current.onRadarFramesLoaded?.([]);
     }
-  }, [layerMode]);
+  }, [layerMode, radarFrameUrl, preferBackendRadar]);
+
+  // Quantize zoom threshold so 726 districts don't rebuild on every scroll zoom tick
+  const isDistrictDetailZoom = currentZoom >= 6;
 
   // Render & Update All 36 States, All 726 Districts, Bihar 38 Districts, and 43 Rivers
   useEffect(() => {
@@ -676,11 +724,11 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
           );
 
           return {
-            color: isSelected ? '#FDE68A' : isSat ? 'rgba(255,255,255,0.42)' : 'rgba(24,61,50,0.45)',
+            color: isSelected ? '#F5E1A4' : isSat ? 'rgba(255,255,255,0.42)' : 'rgba(19,52,42,0.45)',
             weight: isSelected ? 2.6 : 0.45,
-            opacity: isSelected ? 1 : currentZoom >= 6 ? 0.78 : 0.45,
+            opacity: isSelected ? 1 : isDistrictDetailZoom ? 0.78 : 0.45,
             fillColor: palette.fill,
-            fillOpacity: isSelected ? 0.35 : currentZoom >= 6 && riskActive ? 0.14 : 0.01,
+            fillOpacity: isSelected ? 0.35 : isDistrictDetailZoom && riskActive ? 0.14 : 0.01,
           };
         },
         onEachFeature: (feature, layer) => {
@@ -723,7 +771,7 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
       map.removeLayer(biharDistrictsLayerRef.current);
       biharDistrictsLayerRef.current = null;
     }
-    if (showBiharDistricts && biharGeoCache && currentZoom >= 6) {
+    if (showBiharDistricts && biharGeoCache && isDistrictDetailZoom) {
       biharDistrictsLayerRef.current = L.geoJSON(biharGeoCache, {
         pane: 'biharPane',
         style: (feature) => {
@@ -811,7 +859,7 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
     selectedStateName,
     selectedDistrictName,
     selectedRiverName,
-    currentZoom,
+    isDistrictDetailZoom,
   ]);
 
   // Render Basin Markers (same red/amber/green dots as Home Page map!)
@@ -970,6 +1018,114 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
     });
   }, [showRescue, layerMode, rescueTeams]);
 
+  // Render Road Corridor Status Layer (SQLite /api/v1/roads or fallback)
+  useEffect(() => {
+    const group = roadsGroupRef.current;
+    if (!group) return;
+    group.clearLayers();
+    if (!showRoads) return;
+
+    roads.forEach((road) => {
+      const color =
+        road.status === 'Clear'
+          ? '#16A34A'
+          : road.status === 'Caution'
+          ? '#D97706'
+          : road.status === 'Flood-Affected'
+          ? '#DC2626'
+          : '#64748B';
+      L.polyline(road.coordinates, {
+        pane: 'riversPane',
+        color,
+        weight: 4.5,
+        dashArray: road.status === 'Unverified' ? '6 6' : undefined,
+        opacity: 0.92,
+      })
+        .bindTooltip(
+          `<strong>${road.name}</strong><br/><span style="font-size:10px;color:${color};font-weight:600;">${road.status}</span> · <span style="font-size:10px;">${road.note}</span>`,
+          { sticky: true }
+        )
+        .addTo(group);
+    });
+  }, [showRoads, roads]);
+
+  // Render Live NASA EONET Satellite Hazard Markers
+  useEffect(() => {
+    const group = hazardsGroupRef.current;
+    if (!group) return;
+    group.clearLayers();
+    if (!showHazards) return;
+
+    eonetHazards
+      .filter((ev) => typeof ev.lat === 'number' && typeof ev.lng === 'number')
+      .forEach((ev) => {
+        const color =
+          ev.categoryId === 'floods'
+            ? '#0284C7'
+            : ev.categoryId === 'severeStorms'
+            ? '#D97706'
+            : ev.categoryId === 'landslides'
+            ? '#9A3412'
+            : '#B91C1C';
+        L.marker([ev.lat as number, ev.lng as number], {
+          pane: 'markersPane',
+          icon: L.divIcon({
+            className: '',
+            html: `<div style="width:16px;height:16px;transform:rotate(45deg);background:${color};border:2px solid #FFFFFF;box-shadow:0 2px 6px rgba(0,0,0,0.35);"></div>`,
+            iconSize: [16, 16],
+            iconAnchor: [8, 8],
+          }),
+        })
+          .bindTooltip(
+            `<strong>${ev.title}</strong><br/><span style="font-size:10px;">NASA EONET · ${ev.category}</span>`,
+            { direction: 'top' }
+          )
+          .on('click', (e: L.LeafletMouseEvent) => {
+            L.DomEvent.stopPropagation(e);
+            callbacksRef.current.onSelectHazard?.(ev);
+          })
+          .addTo(group);
+      });
+  }, [showHazards, eonetHazards]);
+
+  // Render Active OSRM Evacuation Route Polyline
+  useEffect(() => {
+    const group = routeLineRef.current;
+    if (!group) return;
+    group.clearLayers();
+    if (!activeRouteCoords || activeRouteCoords.length < 2) return;
+
+    L.polyline(activeRouteCoords, {
+      pane: 'riversPane',
+      color: '#FFFFFF',
+      weight: 6.5,
+      opacity: 0.9,
+    }).addTo(group);
+    const routeLine = L.polyline(activeRouteCoords, {
+      pane: 'riversPane',
+      color: '#16A34A',
+      weight: 3.5,
+      dashArray: '8 5',
+      opacity: 1,
+    }).addTo(group);
+    const endPt = activeRouteCoords[activeRouteCoords.length - 1];
+    L.circleMarker(endPt, {
+      pane: 'markersPane',
+      radius: 7.5,
+      color: '#FFFFFF',
+      weight: 2.5,
+      fillColor: '#16A34A',
+      fillOpacity: 1,
+    })
+      .bindTooltip('Nearest Elevated Shelter Destination', { direction: 'top' })
+      .addTo(group);
+    try {
+      mapRef.current?.fitBounds(routeLine.getBounds(), { padding: [55, 55], maxZoom: 13, animate: true });
+    } catch {
+      // ignore if bounds invalid
+    }
+  }, [activeRouteCoords]);
+
   // Highlighted Configurable Basin bounding rectangle
   useEffect(() => {
     const map = mapRef.current;
@@ -1013,25 +1169,43 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
     }
   }, [flyTarget]);
 
-  // Highlighted selected pin marker
+  // Highlighted selected pin marker (halo + deep pine core for crisp contrast on satellite & light maps)
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     if (!selectedPoint) {
+      if (selectedHaloRef.current) {
+        map.removeLayer(selectedHaloRef.current);
+        selectedHaloRef.current = null;
+      }
       if (selectedMarkerRef.current) {
         map.removeLayer(selectedMarkerRef.current);
         selectedMarkerRef.current = null;
       }
       return;
     }
+    if (!selectedHaloRef.current) {
+      selectedHaloRef.current = L.circleMarker([selectedPoint.lat, selectedPoint.lng], {
+        pane: 'markersPane',
+        radius: 15,
+        color: '#FFFFFF',
+        weight: 1.2,
+        fillColor: '#FFFFFF',
+        fillOpacity: 0.22,
+        interactive: false,
+      }).addTo(map);
+    } else {
+      selectedHaloRef.current.setLatLng([selectedPoint.lat, selectedPoint.lng]);
+    }
     if (!selectedMarkerRef.current) {
       selectedMarkerRef.current = L.circleMarker([selectedPoint.lat, selectedPoint.lng], {
         pane: 'markersPane',
-        radius: 8,
+        radius: 7.5,
         color: '#FFFFFF',
-        weight: 3,
-        fillColor: '#183D32',
+        weight: 2.8,
+        fillColor: '#13342A',
         fillOpacity: 1,
+        interactive: false,
       }).addTo(map);
     } else {
       selectedMarkerRef.current.setLatLng([selectedPoint.lat, selectedPoint.lng]);
@@ -1067,7 +1241,7 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
         callbacksRef.current.onSelectLocation({
           lat: latitude,
           lng: longitude,
-          hintName: 'My Current Location',
+          fromGPS: true,
         });
       },
       (err) => {
@@ -1222,6 +1396,16 @@ export const IndiaGISMap: React.FC<IndiaGISMapProps> = ({
         {(showRescue || layerMode === 'rescue') && (
           <span className="flex items-center gap-1 text-[#7DD3FC] font-medium">
             <span className="w-2 h-2 rounded-full bg-[#0E7490] border border-white inline-block" /> Rescue
+          </span>
+        )}
+        {showRoads && (
+          <span className="flex items-center gap-1 text-[#86EFAC] font-medium">
+            <span className="w-3 h-1 bg-[#16A34A] inline-block" /> Roads
+          </span>
+        )}
+        {showHazards && (
+          <span className="flex items-center gap-1 text-[#FDBA74] font-medium">
+            <span className="w-2 h-2 rotate-45 bg-[#D97706] border border-white inline-block" /> EONET
           </span>
         )}
       </div>

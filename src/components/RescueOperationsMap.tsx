@@ -38,14 +38,14 @@ interface RescueOperationsMapProps {
   heightClass?: string;
 }
 
-// Color palette matching Module 07 spec exactly
+// Editorial palette matching Module 07 spec
 const MARKER_COLORS = {
-  criticalSos: '#D94343', // Red
-  highSos: '#E99A38',     // Orange
-  mediumSos: '#D9A52B',   // Yellow
-  rescueTeam: '#15803D',  // Green
-  medical: '#1D4ED8',     // Blue
-  shelter: '#7C3AED',     // Purple
+  criticalSos: '#A62828', // Deep Crimson
+  highSos: '#B45309',     // Ochre Amber
+  mediumSos: '#7D5312',   // Warm Bronze
+  rescueTeam: '#175132',  // Deep Pine Green
+  medical: '#0B6A88',     // Editorial Cerulean
+  shelter: '#13342A',     // Himalayan Pine
 };
 
 let rescueStatesCache: GeoJSON.FeatureCollection | null = null;
@@ -134,6 +134,14 @@ export const RescueOperationsMap: React.FC<RescueOperationsMapProps> = ({
             type: 'geojson',
             data: { type: 'FeatureCollection', features: [] },
           },
+          'dispatch-links': {
+            type: 'geojson',
+            data: { type: 'FeatureCollection', features: [] },
+          },
+          'gps-trail': {
+            type: 'geojson',
+            data: { type: 'FeatureCollection', features: [] },
+          },
         },
         layers: [
           {
@@ -155,17 +163,17 @@ export const RescueOperationsMap: React.FC<RescueOperationsMapProps> = ({
               'fill-color': [
                 'match',
                 ['get', 'riskCategory'],
-                'High', '#D94343',
-                'Elevated', '#E99A38',
-                'Moderate', '#D9A52B',
-                'rgba(24,61,50,0.03)',
+                'High', '#A62828',
+                'Elevated', '#B45309',
+                'Moderate', '#7D5312',
+                'rgba(19,52,42,0.03)',
               ],
               'fill-opacity': [
                 'match',
                 ['get', 'riskCategory'],
-                'High', 0.14,
-                'Elevated', 0.11,
-                'Moderate', 0.08,
+                'High', 0.13,
+                'Elevated', 0.1,
+                'Moderate', 0.07,
                 0.02,
               ],
             },
@@ -175,9 +183,9 @@ export const RescueOperationsMap: React.FC<RescueOperationsMapProps> = ({
             type: 'line',
             source: 'flood-states',
             paint: {
-              'line-color': '#183D32',
+              'line-color': '#13342A',
               'line-width': 0.9,
-              'line-opacity': 0.45,
+              'line-opacity': 0.42,
             },
           },
           {
@@ -186,9 +194,34 @@ export const RescueOperationsMap: React.FC<RescueOperationsMapProps> = ({
             source: 'india-rivers',
             layout: { 'line-cap': 'round', 'line-join': 'round' },
             paint: {
-              'line-color': '#0E7490',
+              'line-color': '#0B6A88',
               'line-width': ['interpolate', ['linear'], ['zoom'], 4, 1.4, 8, 2.6],
               'line-opacity': 0.72,
+            },
+          },
+          // Active Dispatch Link (Team -> Victim)
+          {
+            id: 'dispatch-links-line',
+            type: 'line',
+            source: 'dispatch-links',
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+              'line-color': '#175132',
+              'line-width': 2.6,
+              'line-dasharray': [2.5, 2],
+              'line-opacity': 0.85,
+            },
+          },
+          // Selected Incident 5-sec GPS Breadcrumb Trail
+          {
+            id: 'gps-trail-line',
+            type: 'line',
+            source: 'gps-trail',
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: {
+              'line-color': '#A62828',
+              'line-width': 2.4,
+              'line-opacity': 0.88,
             },
           },
           // Safe evacuation points (Purple diamond/ring outline)
@@ -393,7 +426,7 @@ export const RescueOperationsMap: React.FC<RescueOperationsMapProps> = ({
       'sos-points-circle',
       (p) =>
         `<div style="font-family:Inter,sans-serif;font-size:11.5px;line-height:1.35;color:#242824;">
-          <strong style="color:#D94343;">${p.id} · ${p.priority} Priority (DEMO)</strong><br/>
+          <strong style="color:#A62828;">${p.id} · ${p.priority} Priority (DEMO)</strong><br/>
           <span>${p.category} · ${p.locationLabel}</span><br/>
           <span style="color:#525B54;font-size:10px;">Status: ${p.status} · Click to inspect</span>
         </div>`
@@ -538,6 +571,51 @@ export const RescueOperationsMap: React.FC<RescueOperationsMapProps> = ({
         geometry: { type: 'Point', coordinates: [ep.lng, ep.lat] },
       })),
     });
+
+    // Active dispatch corridor lines (Team base -> Assigned active SOS)
+    const teamById = new Map(rescueTeams.map((t) => [t.id, t]));
+    const dispatchFeatures: GeoJSON.Feature[] = [];
+    for (const s of sosRequests) {
+      if (!s.assignedTeamId || s.status === 'Rescued' || s.status === 'Closed') continue;
+      if (s.lat === 0 && s.lng === 0) continue;
+      const t = teamById.get(s.assignedTeamId);
+      if (!t) continue;
+      dispatchFeatures.push({
+        type: 'Feature',
+        properties: { sosId: s.id, teamId: t.id },
+        geometry: {
+          type: 'LineString',
+          coordinates: [
+            [t.lng, t.lat],
+            [s.lng, s.lat],
+          ],
+        },
+      });
+    }
+    (map.getSource('dispatch-links') as maplibregl.GeoJSONSource | undefined)?.setData({
+      type: 'FeatureCollection',
+      features: dispatchFeatures,
+    });
+
+    // 5-second GPS breadcrumb trail for the currently selected SOS
+    const selectedSos = sosRequests.find((s) => s.id === selectedIncidentId);
+    const trailCoords =
+      selectedSos && Array.isArray(selectedSos.gpsBreadcrumbs) && selectedSos.gpsBreadcrumbs.length >= 2
+        ? selectedSos.gpsBreadcrumbs.map((c) => [c.lng, c.lat] as [number, number])
+        : [];
+    (map.getSource('gps-trail') as maplibregl.GeoJSONSource | undefined)?.setData({
+      type: 'FeatureCollection',
+      features:
+        trailCoords.length >= 2
+          ? [
+              {
+                type: 'Feature',
+                properties: { id: selectedSos?.id || '' },
+                geometry: { type: 'LineString', coordinates: trailCoords },
+              },
+            ]
+          : [],
+    });
   }, [ready, sosRequests, rescueTeams, shelters, medicalSites, evacuationPoints, selectedIncidentId]);
 
   // Toggle visibilities
@@ -558,6 +636,8 @@ export const RescueOperationsMap: React.FC<RescueOperationsMapProps> = ({
     setVis('flood-areas-fill', showFloodAreas);
     setVis('flood-areas-line', showFloodAreas);
     setVis('rivers-line', showRivers);
+    setVis('dispatch-links-line', showTeams && showSOS);
+    setVis('gps-trail-line', showSOS);
   }, [ready, showSOS, showTeams, showMedical, showShelters, showEvacPoints, showFloodAreas, showRivers]);
 
   // Smooth flyTo when user picks an incident
@@ -592,7 +672,7 @@ export const RescueOperationsMap: React.FC<RescueOperationsMapProps> = ({
             { label: 'Medical & Hospitals', active: showMedical, toggle: () => setShowMedical((v) => !v), dot: MARKER_COLORS.medical },
             { label: 'Shelters', active: showShelters, toggle: () => setShowShelters((v) => !v), dot: MARKER_COLORS.shelter },
             { label: 'Evacuation Pts', active: showEvacPoints, toggle: () => setShowEvacPoints((v) => !v), dot: '#9333EA' },
-            { label: 'Flood Zones', active: showFloodAreas, toggle: () => setShowFloodAreas((v) => !v), dot: '#E99A38' },
+            { label: 'Flood Zones', active: showFloodAreas, toggle: () => setShowFloodAreas((v) => !v), dot: '#B45309' },
             { label: 'Rivers', active: showRivers, toggle: () => setShowRivers((v) => !v), dot: '#0E7490' },
           ].map((f) => (
             <button
@@ -662,13 +742,14 @@ export const RescueOperationsMap: React.FC<RescueOperationsMapProps> = ({
         </div>
 
         {/* Bottom-Left Marker Legend */}
-        <div className="hidden sm:flex absolute bottom-8 left-3 z-10 flex-wrap items-center gap-2.5 bg-white/95 dark:bg-[#16221C]/95 border border-[#DCDAD0] dark:border-[#24362D] rounded-lg px-2.5 py-1.5 text-[10.5px] shadow-sm pointer-events-none">
-          <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#D94343]" /> Critical SOS</span>
-          <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#E99A38]" /> High Priority</span>
-          <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#D9A52B]" /> Medium / Low</span>
-          <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#15803D]" /> Rescue Team</span>
-          <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#1D4ED8]" /> Medical</span>
-          <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#7C3AED]" /> Shelter</span>
+        <div className="hidden sm:flex absolute bottom-8 left-3 z-10 flex-wrap items-center gap-2.5 bg-white/95 dark:bg-[#141E19]/95 border border-[#E2E2DC] dark:border-[#24362D] rounded-md px-2.5 py-1.5 text-[10.5px] shadow-xs pointer-events-none">
+          <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#A62828]" /> Critical SOS</span>
+          <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#B45309]" /> High Priority</span>
+          <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#7D5312]" /> Medium / Low</span>
+          <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#175132]" /> Rescue Team</span>
+          <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#0B6A88]" /> Medical</span>
+          <span className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-[#13342A]" /> Shelter</span>
+          <span className="inline-flex items-center gap-1"><span className="w-4 border-t-2 border-dashed border-[#175132]" /> Dispatch Line</span>
         </div>
       </div>
     </div>

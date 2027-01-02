@@ -24,10 +24,15 @@ import {
   Clock,
   Info,
   FileSpreadsheet,
+  RefreshCw,
+  Printer,
+  Cpu,
 } from 'lucide-react';
-import { HISTORICAL_ANALYTICS } from '../data/neernetraData';
+import { HISTORICAL_ANALYTICS, PHOTO_ASSETS } from '../data/neernetraData';
 import { IMPACT_COMPARISON_DATA } from '../data/pdfContent';
 import { usePlatform } from '../context/PlatformContext';
+import { apiRequest, type MLModelInfo } from '../data/apiClient';
+import { SafeImage } from '../components/ui/Shared';
 import {
   ANALYTICS_MODULE_LINKS,
   DATASET_TAG_DEFINITIONS,
@@ -42,14 +47,24 @@ import {
 } from '../data/analyticsData';
 
 const RISK_BAR_COLORS: Record<string, string> = {
-  'High Risk': '#B91C1C',
-  'Moderate Risk': '#B45309',
-  'Low Risk': '#166534',
-  'Unavailable / Unclassified': '#64748B',
+  'High Risk': '#A62828',
+  'Moderate Risk': '#7D5312',
+  'Low Risk': '#175132',
+  'Unavailable / Unclassified': '#52606D',
 };
 
 export const AnalyticsReportsPage: React.FC = () => {
-  const { basins, alerts, sosRequests, communityReports, setActiveModule } = usePlatform();
+  const {
+    basins,
+    alerts,
+    sosRequests,
+    communityReports,
+    setActiveModule,
+    backendStatus,
+    sseConnected,
+    dbInfo,
+    mlModelVersion,
+  } = usePlatform();
 
   // Filter toolbar state
   const [range, setRange] = useState<AnalyticsRange>('6m');
@@ -62,9 +77,48 @@ export const AnalyticsReportsPage: React.FC = () => {
   const [exportOpen, setExportOpen] = useState(false);
   const [exportFeedback, setExportFeedback] = useState<string | null>(null);
   const [aboutExpanded, setAboutExpanded] = useState(false);
+  const [modelInfo, setModelInfo] = useState<MLModelInfo | null>(null);
+  const [predictionLogsCount, setPredictionLogsCount] = useState<number>(0);
+  const [syncing, setSyncing] = useState(false);
+  const [lastSyncText, setLastSyncText] = useState<string | null>(null);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
 
   const generatedTimestamp = useMemo(() => formatAnalyticsTimestamp(), []);
+
+  const fetchBackendAnalytics = async (showNotice = false) => {
+    setSyncing(true);
+    const [mlRes, histRes] = await Promise.all([
+      apiRequest<MLModelInfo>('/api/v1/ml/model-info', { timeoutMs: 6000 }),
+      apiRequest<{ count?: number; total?: number; predictions?: unknown[] }>(
+        '/api/v1/predictions/history?limit=10',
+        { timeoutMs: 6000 }
+      ),
+    ]);
+    if (mlRes.ok && mlRes.data) {
+      setModelInfo(mlRes.data);
+    }
+    if (histRes.ok && histRes.data) {
+      setPredictionLogsCount(
+        histRes.data.total ?? histRes.data.count ?? (histRes.data.predictions?.length || 0)
+      );
+    }
+    if (mlRes.ok || histRes.ok) {
+      const ts = formatAnalyticsTimestamp();
+      setLastSyncText(`${ts} (${mlRes.latencyMs}ms)`);
+      if (showNotice) {
+        setExportFeedback(`Synced live SQLite analytics & ${mlRes.data?.modelVersion || mlModelVersion} holdout metrics (${mlRes.latencyMs}ms).`);
+      }
+    } else if (showNotice) {
+      setExportFeedback('Backend unreachable — displaying local prototype analytics cache.');
+    }
+    setSyncing(false);
+  };
+
+  useEffect(() => {
+    if (backendStatus !== 'online') return;
+    void fetchBackendAnalytics(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [backendStatus]);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
@@ -84,15 +138,14 @@ export const AnalyticsReportsPage: React.FC = () => {
 
   // Filtered basins
   const filteredBasins = useMemo(() => {
-    if (dataClassFilter === 'LIVE DATA' || dataClassFilter === 'HISTORICAL DATA') {
-      return [];
-    }
+    if (dataClassFilter === 'HISTORICAL DATA') return [];
+    if (dataClassFilter === 'LIVE DATA' && backendStatus !== 'online') return [];
     return basins.filter((b) => {
       if (basinFilter !== 'all' && b.id !== basinFilter) return false;
       if (stateFilter !== 'all' && b.state !== stateFilter) return false;
       return true;
     });
-  }, [basins, basinFilter, stateFilter, dataClassFilter]);
+  }, [basins, basinFilter, stateFilter, dataClassFilter, backendStatus]);
 
   const filteredBasinIds = useMemo(
     () => new Set(filteredBasins.map((b) => b.id)),
@@ -101,24 +154,26 @@ export const AnalyticsReportsPage: React.FC = () => {
 
   // Scoped session records
   const scopedAlerts = useMemo(() => {
-    if (dataClassFilter === 'LIVE DATA' || dataClassFilter === 'HISTORICAL DATA') return [];
+    if (dataClassFilter === 'HISTORICAL DATA') return [];
+    if (dataClassFilter === 'LIVE DATA' && backendStatus !== 'online') return [];
     return alerts.filter((a) => filteredBasinIds.has(a.basinId));
-  }, [alerts, filteredBasinIds, dataClassFilter]);
+  }, [alerts, filteredBasinIds, dataClassFilter, backendStatus]);
 
   const scopedSos = useMemo(() => {
-    if (dataClassFilter === 'LIVE DATA' || dataClassFilter === 'HISTORICAL DATA') return [];
+    if (dataClassFilter === 'HISTORICAL DATA') return [];
+    if (dataClassFilter === 'LIVE DATA' && backendStatus !== 'online') return [];
     return sosRequests.filter((s) => filteredBasinIds.has(s.basinId));
-  }, [sosRequests, filteredBasinIds, dataClassFilter]);
+  }, [sosRequests, filteredBasinIds, dataClassFilter, backendStatus]);
 
   const scopedReports = useMemo(() => {
-    if (dataClassFilter === 'LIVE DATA' || dataClassFilter === 'HISTORICAL DATA') return [];
+    if (dataClassFilter === 'HISTORICAL DATA') return [];
+    if (dataClassFilter === 'LIVE DATA' && backendStatus !== 'online') return [];
     return communityReports.filter((r) => filteredBasinIds.has(r.basinId));
-  }, [communityReports, filteredBasinIds, dataClassFilter]);
+  }, [communityReports, filteredBasinIds, dataClassFilter, backendStatus]);
 
   // Seasonal monthly rows (national demo aggregate — NOT broken down per basin)
   const isUnfilteredGeography = basinFilter === 'all' && stateFilter === 'all';
-  const showSeasonalSeries =
-    dataClassFilter !== 'LIVE DATA' && isUnfilteredGeography;
+  const showSeasonalSeries = dataClassFilter !== 'LIVE DATA' && isUnfilteredGeography;
 
   const monthlyData = useMemo(() => {
     if (!showSeasonalSeries) return [];
@@ -134,17 +189,17 @@ export const AnalyticsReportsPage: React.FC = () => {
 
   // KPI calculations (strictly honest — never fabricate per-basin historical totals or misleading ratios)
   const kpis = useMemo(() => {
-    if (dataClassFilter === 'LIVE DATA') {
+    if (dataClassFilter === 'LIVE DATA' && backendStatus !== 'online') {
       return {
         rainfall: null as number | null,
         rainfallUnit: 'mm',
-        rainfallSub: 'No live rainfall analytics feed connected',
+        rainfallSub: 'Backend offline — start server for SQLite live records',
         alertsTotal: null as number | null,
-        alertsSub: 'No live alert feed connected',
+        alertsSub: 'Backend offline',
         sosTotal: null as number | null,
-        sosSub: 'No live SOS backend connected',
+        sosSub: 'Backend offline',
         rescuesTotal: null as number | null,
-        rescuesSub: 'No live rescue log connected',
+        rescuesSub: 'Backend offline',
       };
     }
 
@@ -185,11 +240,10 @@ export const AnalyticsReportsPage: React.FC = () => {
     };
   }, [dataClassFilter, showSeasonalSeries, monthlyData, scopedAlerts, scopedSos, filteredBasins]);
 
-  // Response Completion Ratio — STRICT honesty rule:
-  // Aggregate monthly totals do not share linked request IDs, so show "Not available" for national aggregate.
+  // Response Completion Ratio — STRICT honesty rule
   const completionRatioDisplay = useMemo(() => {
-    if (dataClassFilter === 'LIVE DATA') {
-      return { value: 'Not available', note: 'Live backend records not connected.' };
+    if (dataClassFilter === 'LIVE DATA' && backendStatus !== 'online') {
+      return { value: 'Not available', note: 'Live backend records offline.' };
     }
     if (showSeasonalSeries) {
       return {
@@ -277,6 +331,13 @@ export const AnalyticsReportsPage: React.FC = () => {
 
   // Data Quality & Source Coverage
   const dataQuality = useMemo(() => {
+    const dbBackedCount =
+      backendStatus === 'online'
+        ? (dbInfo?.tables.sosRequests ?? scopedSos.length) +
+          (dbInfo?.tables.alerts ?? scopedAlerts.length) +
+          (dbInfo?.tables.communityReports ?? scopedReports.length) +
+          (predictionLogsCount || dbInfo?.tables.predictions || 0)
+        : 0;
     const demoRecordsCount =
       filteredBasins.length +
       scopedAlerts.length +
@@ -289,13 +350,18 @@ export const AnalyticsReportsPage: React.FC = () => {
       ...scopedReports.filter((r) => !r.timestamp),
     ].length;
     return {
-      verifiedLiveRecords: 0,
+      verifiedLiveRecords: dbBackedCount,
       demoRecordsCount,
       missingTimestamps,
-      unavailableFeeds: ['CWC Live River Gauges', 'IMD Live Rainfall Feed', 'SDMA Live Rescue Logs'],
-      lastSync: 'Unavailable (demo prototype)',
+      unavailableFeeds: ['Official CWC Live River Gauge Feed', 'IMD Statutory Rainfall Archive'],
+      lastSync: backendStatus === 'online' ? lastSyncText || 'SQLite WAL Active' : 'Offline (browser cache)',
     };
-  }, [filteredBasins, scopedAlerts, scopedSos, scopedReports, monthlyData]);
+  }, [filteredBasins, scopedAlerts, scopedSos, scopedReports, monthlyData, backendStatus, dbInfo, predictionLogsCount, lastSyncText]);
+
+  const totalExposedCitizens = useMemo(
+    () => basins.reduce((sum, b) => sum + (b.populationExposed || 0), 0),
+    [basins]
+  );
 
   const handleResetFilters = () => {
     setRange('6m');
@@ -456,65 +522,115 @@ export const AnalyticsReportsPage: React.FC = () => {
   return (
     <div className="space-y-8 pb-12">
       {/* 1. PAGE HEADER */}
-      <section className="space-y-4 pb-6 border-b border-[#E7E8E1] dark:border-[#24362D]">
+      <section className="space-y-4 pb-6 border-b border-[#E2E2DC] dark:border-[#24362D]">
         <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-6">
           <div className="max-w-3xl space-y-2">
-            <div className="text-xs font-medium text-[#525B54] dark:text-[#A8B9A0] tracking-wide">
-              MODULE 14 · HISTORICAL &amp; SEASONAL DEMONSTRATION METRICS
+            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#525B54] dark:text-[#A8B9A0]">
+              <button
+                type="button"
+                onClick={() => setActiveModule('home')}
+                className="hover:text-[#13342A] dark:hover:text-[#EEF2EE] cursor-pointer"
+              >
+                Home
+              </button>
+              <span className="text-[#B8B4A7] dark:text-[#3A4D43]">/</span>
+              <span className="text-[#13342A] dark:text-[#EEF2EE]">Analytics &amp; Reports</span>
+              <span className="mx-1 text-[#B8B4A7] dark:text-[#3A4D43]" aria-hidden="true">·</span>
+              <span
+                className={`px-2 py-0.5 rounded-sm text-[10.5px] font-mono ${
+                  backendStatus === 'online'
+                    ? 'bg-[#E9F3EC] dark:bg-[#1F352A] text-[#175132] dark:text-[#86EFAC]'
+                    : 'bg-[#F8F1E1] dark:bg-[#2B2312] text-[#7D5312] dark:text-[#FCD34D]'
+                }`}
+              >
+                {backendStatus === 'online'
+                  ? `SQLite WAL + ${sseConnected ? 'SSE Live' : 'REST Ready'}`
+                  : 'Local Cache Mode'}
+              </span>
             </div>
-            <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-semibold text-[#183D32] dark:text-[#EEF2EE] tracking-tight leading-tight">
+            <h1 className="font-display text-3xl sm:text-4xl lg:text-[42px] font-medium text-[#13342A] dark:text-[#EEF2EE] tracking-tight leading-[1.12]">
               Analytics &amp; Reports
             </h1>
             <p className="text-sm sm:text-base text-[#525B54] dark:text-[#C5D1C7] leading-relaxed">
-              Explore seasonal rainfall patterns, alert activity, emergency response records, and
-              geographic flood-risk distribution through structured disaster-management analytics.
+              Seasonal rainfall patterns, basin risk distribution, SQLite operational counts,
+              trained ML holdout validation metrics, and privacy-safe CSV exports.
             </p>
             <div className="pt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-              <span className="font-semibold text-[#92400E] dark:text-[#FCD34D]">
-                DEMONSTRATION DATASET · NOT LIVE OPERATIONAL STATISTICS
+              <span className="font-medium text-[#7D5312] dark:text-[#FCD34D]">
+                Seasonal series: Demonstration Aggregate · DB counts: {backendStatus === 'online' ? 'Live SQLite' : 'Browser State'}
               </span>
               <span aria-hidden="true" className="text-[#B8B4A7]">·</span>
               <span className="text-[#525B54] dark:text-[#A8B9A0]">{periodLabel}</span>
               <span aria-hidden="true" className="text-[#B8B4A7]">·</span>
               <span className="font-mono tabular-nums text-[#525B54] dark:text-[#96A69A]">
-                Updated {generatedTimestamp}
+                Updated {lastSyncText || generatedTimestamp}
               </span>
             </div>
           </div>
 
-          {/* Export CSV Dropdown */}
-          <div ref={exportMenuRef} className="relative shrink-0">
+          {/* Action Buttons */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => setExportOpen((v) => !v)}
-              className="px-4 py-2.5 text-sm font-medium rounded-lg bg-[#183D32] text-[#FAFAF7] hover:bg-[#244B3B] transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              disabled={syncing}
+              onClick={() => void fetchBackendAnalytics(true)}
+              className="px-3.5 py-2.5 text-sm font-medium rounded-md border border-[#E2E2DC] dark:border-[#2E4539] bg-white dark:bg-[#141E19] text-[#13342A] dark:text-[#EEF2EE] hover:bg-[#EFEFE9] dark:hover:bg-[#1F3128] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
             >
-              <Download className="w-4 h-4" />
-              Export CSV
-              <ChevronDown className="w-3.5 h-3.5" />
+              <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
+              Sync DB &amp; ML
             </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="px-3.5 py-2.5 text-sm font-medium rounded-md border border-[#E2E2DC] dark:border-[#2E4539] bg-white dark:bg-[#141E19] text-[#13342A] dark:text-[#EEF2EE] hover:bg-[#EFEFE9] dark:hover:bg-[#1F3128] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Printer className="w-4 h-4" />
+              Print
+            </button>
+            <div ref={exportMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setExportOpen((v) => !v)}
+                className="px-4 py-2.5 text-sm font-medium rounded-md bg-[#13342A] text-[#F6F6F2] hover:bg-[#1D4B3D] transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              >
+                <Download className="w-4 h-4" />
+                Export CSV
+                <ChevronDown className="w-3.5 h-3.5" />
+              </button>
 
-            {exportOpen && (
-              <div className="absolute right-0 top-full mt-2 w-64 z-30 bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl shadow-lg p-1.5 text-xs">
-                {[
-                  { kind: 'filtered' as const, label: 'Export Filtered Report' },
-                  { kind: 'summary' as const, label: 'Seasonal KPI Summary' },
-                  { kind: 'monthly' as const, label: 'Monthly Rainfall & Alerts' },
-                  { kind: 'basins' as const, label: 'Basin Risk Distribution (12)' },
-                  { kind: 'sos' as const, label: 'SOS Demo Records (No PII)' },
-                ].map((opt) => (
-                  <button
-                    key={opt.kind}
-                    type="button"
-                    onClick={() => handleExportCsv(opt.kind)}
-                    className="w-full px-3 py-2 rounded-lg text-left text-[#242824] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] flex items-center gap-2 cursor-pointer"
-                  >
-                    <FileSpreadsheet className="w-3.5 h-3.5 text-[#183D32] dark:text-[#A8B9A0] shrink-0" />
-                    <span>{opt.label}</span>
-                  </button>
-                ))}
-              </div>
-            )}
+              {exportOpen && (
+                <div className="absolute right-0 top-full mt-2 w-64 z-30 bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24362D] rounded-lg shadow-lg p-1.5 text-xs">
+                  {[
+                    { kind: 'filtered' as const, label: 'Export Filtered Report' },
+                    { kind: 'summary' as const, label: 'Seasonal KPI Summary' },
+                    { kind: 'monthly' as const, label: 'Monthly Rainfall & Alerts' },
+                    { kind: 'basins' as const, label: `Basin Risk Distribution (${basins.length})` },
+                    { kind: 'sos' as const, label: 'SOS Records (Anonymized)' },
+                  ].map((opt) => (
+                    <button
+                      key={opt.kind}
+                      type="button"
+                      onClick={() => handleExportCsv(opt.kind)}
+                      className="w-full px-3 py-2 rounded-md text-left text-[#242824] dark:text-[#EEF2EE] hover:bg-[#EFEFE9] dark:hover:bg-[#1F3128] flex items-center gap-2 cursor-pointer"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5 text-[#13342A] dark:text-[#A8B9A0] shrink-0" />
+                      <span>{opt.label}</span>
+                    </button>
+                  ))}
+                  {backendStatus === 'online' && (
+                    <a
+                      href="/api/v1/audit/export?format=csv"
+                      download="neernetra-audit-log.csv"
+                      onClick={() => setExportOpen(false)}
+                      className="w-full px-3 py-2 mt-1 border-t border-[#E2E2DC] dark:border-[#24362D] rounded-md text-left text-[#13342A] dark:text-[#86EFAC] hover:bg-[#EFEFE9] dark:hover:bg-[#1F3128] flex items-center gap-2 font-medium"
+                    >
+                      <Database className="w-3.5 h-3.5 shrink-0" />
+                      <span>Server Audit Trail CSV</span>
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -619,7 +735,7 @@ export const AnalyticsReportsPage: React.FC = () => {
               <option value="all">All Available</option>
               <option value="DEMO DATA">Demo Data</option>
               <option value="HISTORICAL DATA">Historical Data</option>
-              <option value="LIVE DATA">Live Data (Unavailable)</option>
+              <option value="LIVE DATA">Live SQLite Data</option>
             </select>
           </div>
         </div>
@@ -1041,8 +1157,18 @@ export const AnalyticsReportsPage: React.FC = () => {
           </div>
           <div className="divide-y divide-[#E7E8E1] dark:divide-[#24362D] text-xs">
             <div className="py-2.5 flex items-center justify-between">
-              <span className="text-[#242824] dark:text-[#EEF2EE]">Live Verified Records</span>
-              <span className="font-mono tabular-nums font-semibold text-[#B91C1C] dark:text-[#FCA5A5]">{dataQuality.verifiedLiveRecords}</span>
+              <span className="text-[#242824] dark:text-[#EEF2EE]">
+                {backendStatus === 'online' ? 'SQLite Live Records' : 'Live Verified Records'}
+              </span>
+              <span
+                className={`font-mono tabular-nums font-semibold ${
+                  dataQuality.verifiedLiveRecords > 0
+                    ? 'text-[#175132] dark:text-[#86EFAC]'
+                    : 'text-[#A62828] dark:text-[#FCA5A5]'
+                }`}
+              >
+                {dataQuality.verifiedLiveRecords}
+              </span>
             </div>
             <div className="py-2.5 flex items-center justify-between">
               <span className="text-[#242824] dark:text-[#EEF2EE]">Demonstration Records</span>
@@ -1149,18 +1275,52 @@ export const AnalyticsReportsPage: React.FC = () => {
         </div>
       </section>
 
+      {/* Live Trained ML Model Holdout Validation Strip */}
+      {modelInfo && (
+        <section className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24362D] rounded-lg p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Cpu className="w-4 h-4 text-[#13342A] dark:text-[#A8B9A0]" />
+              <h2 className="font-display text-xl font-medium text-[#13342A] dark:text-[#EEF2EE]">
+                Trained Model Validation ({modelInfo.modelVersion})
+              </h2>
+            </div>
+            <span className="px-2 py-0.5 rounded-sm bg-[#E9F3EC] dark:bg-[#1F352A] text-[#175132] dark:text-[#86EFAC] text-[10.5px] font-mono">
+              {modelInfo.treeCount}-Tree RF + L2 LogReg · {modelInfo.testSize} Holdout Rows
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+            {[
+              { label: 'Holdout Accuracy', val: `${modelInfo.metrics.ensemble.accuracy}%` },
+              { label: 'Flood Recall', val: `${modelInfo.metrics.ensemble.recall}%` },
+              { label: 'ROC-AUC', val: modelInfo.metrics.ensemble.rocAuc.toFixed(3) },
+              { label: 'Precision', val: `${modelInfo.metrics.ensemble.precision}%` },
+              { label: 'F1 Score', val: `${modelInfo.metrics.ensemble.f1}%` },
+              { label: 'Logged Predictions', val: String(predictionLogsCount || modelInfo.recentInferenceCount || 0) },
+            ].map((m) => (
+              <div key={m.label} className="p-3 rounded-md bg-[#F6F6F2] dark:bg-[#0E1512] border border-[#E2E2DC] dark:border-[#24362D]">
+                <div className="text-[10.5px] text-[#525B54] dark:text-[#96A69A]">{m.label}</div>
+                <div className="mt-0.5 font-mono tabular-nums text-lg font-semibold text-[#13342A] dark:text-[#EEF2EE]">
+                  {m.val}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Overview Deck Impact Benchmarks */}
-      <section className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl p-6 space-y-4">
+      <section className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24362D] rounded-lg p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
           <div>
-            <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#183D32] dark:text-[#EEF2EE]">
+            <h2 className="font-display text-xl sm:text-2xl font-medium text-[#13342A] dark:text-[#EEF2EE]">
               Estimated Impact: Status Quo vs. NeerNetra
             </h2>
             <p className="text-xs text-[#525B54] dark:text-[#C5D1C7]">
-              Target impact benchmarks from the NeerNetra project deck (12 river basins · ~4.92 lakh citizens · 19 REST APIs).
+              Target impact benchmarks across {basins.length} monitored river basins (~{(totalExposedCitizens / 100000).toFixed(2)} lakh citizens in baseline exposure) and 19 REST APIs.
             </p>
           </div>
-          <span className="text-[10.5px] font-semibold text-[#92400E] dark:text-[#FCD34D] shrink-0">
+          <span className="text-[10.5px] font-semibold text-[#7D5312] dark:text-[#FCD34D] shrink-0">
             TARGET BENCHMARKS
           </span>
         </div>
@@ -1168,30 +1328,84 @@ export const AnalyticsReportsPage: React.FC = () => {
           {IMPACT_COMPARISON_DATA.map((row) => (
             <div
               key={row.metric}
-              className="rounded-xl bg-[#FAFAF7] dark:bg-[#101915] border border-[#E7E8E1] dark:border-[#24362D] p-4 space-y-2.5"
+              className="rounded-md bg-[#F6F6F2] dark:bg-[#0E1512] border border-[#E2E2DC] dark:border-[#24362D] p-4 space-y-2.5"
             >
-              <div className="text-xs font-bold text-[#183D32] dark:text-[#EEF2EE]">{row.metric}</div>
+              <div className="text-xs font-semibold text-[#13342A] dark:text-[#EEF2EE]">{row.metric}</div>
               <div className="space-y-1.5 text-[11px]">
                 <div>
                   <div className="flex justify-between text-[#525B54] dark:text-[#A8B9A0] mb-0.5">
                     <span>Status Quo</span>
                     <span className="tabular-nums font-semibold">{row.statusQuoLabel}</span>
                   </div>
-                  <div className="h-2 rounded-full bg-[#E7E8E1] dark:bg-[#24362D] overflow-hidden">
-                    <div className="h-full rounded-full bg-[#94A3B8]" style={{ width: `${row.statusQuo}%` }} />
+                  <div className="h-2 rounded-sm bg-[#E2E2DC] dark:bg-[#24362D] overflow-hidden">
+                    <div className="h-full rounded-sm bg-[#94A3B8]" style={{ width: `${row.statusQuo}%` }} />
                   </div>
                 </div>
                 <div>
-                  <div className="flex justify-between text-[#183D32] dark:text-[#A8D1B5] mb-0.5">
+                  <div className="flex justify-between text-[#13342A] dark:text-[#A8D1B5] mb-0.5">
                     <span>With NeerNetra</span>
                     <span className="tabular-nums font-bold">{row.neerNetraLabel}</span>
                   </div>
-                  <div className="h-2 rounded-full bg-[#E7E8E1] dark:bg-[#24362D] overflow-hidden">
-                    <div className="h-full rounded-full bg-[#188052]" style={{ width: `${row.withNeerNetra}%` }} />
+                  <div className="h-2 rounded-sm bg-[#E2E2DC] dark:bg-[#24362D] overflow-hidden">
+                    <div className="h-full rounded-sm bg-[#175132]" style={{ width: `${row.withNeerNetra}%` }} />
                   </div>
                 </div>
               </div>
             </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Field Monitoring Visual Context Strip */}
+      <section className="space-y-4">
+        <h2 className="font-display text-2xl font-medium text-[#13342A] dark:text-[#EEF2EE]">
+          Monitoring &amp; Reporting Sources
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {[
+            {
+              img: PHOTO_ASSETS.weatherRadarIndia,
+              tag: 'Precipitation Radar',
+              title: 'Live RainViewer Radar Frames',
+              caption: 'Multi-frame monsoon precipitation layers paired against historical seasonal aggregates.',
+            },
+            {
+              img: PHOTO_ASSETS.watershedTelemetry,
+              tag: 'Watershed Hydrology',
+              title: 'Catchment Runoff Modeling',
+              caption: 'Combines 24h/72h Open-Meteo rainfall, GloFAS discharge, soil saturation, and SCS-CN curve numbers.',
+            },
+            {
+              img: PHOTO_ASSETS.fieldGauge,
+              tag: 'Ground Verification',
+              title: 'Gauge & Audit Reporting',
+              caption: 'Privacy-safe CSV exports strip citizen contact fields while preserving basin, stage, and status lineage.',
+            },
+          ].map((item) => (
+            <article
+              key={item.title}
+              className="rounded-lg overflow-hidden border border-[#E2E2DC] dark:border-[#24362D] bg-white dark:bg-[#141E19] flex flex-col"
+            >
+              <div className="aspect-[16/10] w-full overflow-hidden border-b border-[#E2E2DC] dark:border-[#24362D]">
+                <SafeImage
+                  src={item.img}
+                  alt={item.title}
+                  className="w-full h-full object-cover"
+                  fallbackTitle={item.title}
+                />
+              </div>
+              <div className="p-4 space-y-1 flex-1">
+                <div className="text-[10.5px] font-mono uppercase tracking-[0.12em] text-[#525B54] dark:text-[#A8B9A0]">
+                  {item.tag}
+                </div>
+                <h3 className="font-display text-lg font-medium text-[#13342A] dark:text-[#EEF2EE]">
+                  {item.title}
+                </h3>
+                <p className="text-xs text-[#525B54] dark:text-[#C5D1C7] leading-relaxed">
+                  {item.caption}
+                </p>
+              </div>
+            </article>
           ))}
         </div>
       </section>

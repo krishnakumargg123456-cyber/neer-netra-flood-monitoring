@@ -121,15 +121,15 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-white dark:bg-[#121B17] border-r border-[#E2E2DC] dark:border-[#23332B]">
+    <div className="flex flex-col h-full w-full bg-[#0A1914] text-[#EDF2EE] border-r border-white/[0.08]">
       {/* Brand Header */}
-      <div className="relative px-3.5 pt-4 pb-3 flex flex-col items-center text-center shrink-0">
+      <div className="relative px-3.5 pt-5 pb-4 flex flex-col items-center text-center shrink-0 border-b border-white/[0.07]">
         {showCloseButton && (
           <button
             type="button"
             onClick={onClose}
             aria-label="Close navigation menu"
-            className="absolute top-3 right-2.5 p-1.5 rounded-lg text-[#525B54] dark:text-[#A8B9A0] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] cursor-pointer"
+            className="absolute top-3 right-2.5 p-1.5 rounded-md text-[#9EB5A7] hover:bg-white/[0.08] hover:text-white cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -139,18 +139,20 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
           onClick={() => navigate('home')}
           className="flex flex-col items-center group cursor-pointer"
         >
-          <NeerNetraLogo size={42} className="transition-transform duration-200 group-hover:scale-105" />
-          <span className="mt-1.5 font-display text-[19px] font-semibold leading-none tracking-tight text-[#183D32] dark:text-[#EEF2EE]">
+          <div className="p-1.5 rounded-lg bg-white/[0.06] border border-white/[0.1] transition-colors group-hover:bg-white/[0.1]">
+            <NeerNetraLogo size={36} className="transition-transform duration-200 group-hover:scale-105" />
+          </div>
+          <span className="mt-2 font-display text-[19px] font-medium leading-none tracking-[-0.01em] text-white">
             NeerNetra
           </span>
-          <span className="mt-1 text-[9.5px] font-medium tracking-wide text-[#525B54] dark:text-[#A8B9A0] whitespace-nowrap">
-            Predict. Protect. Prepare.
+          <span className="mt-1 text-[9.5px] font-mono uppercase tracking-[0.12em] text-[#7FA08E] whitespace-nowrap">
+            Predict · Protect
           </span>
         </button>
       </div>
 
       {/* Navigation Links */}
-      <nav className="flex-1 px-2.5 py-2 space-y-0.5 overflow-y-auto">
+      <nav className="flex-1 px-2.5 py-3 space-y-0.5 overflow-y-auto">
         {PRIMARY_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeModule === item.id;
@@ -159,28 +161,28 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
               key={item.id}
               type="button"
               onClick={() => navigate(item.id)}
-              className={`relative w-full px-3 py-2 rounded-xl text-[13px] flex items-center justify-between transition-colors cursor-pointer whitespace-nowrap ${
+              className={`relative w-full px-3 py-2 rounded-md text-[12.5px] flex items-center justify-between transition-all cursor-pointer whitespace-nowrap ${
                 isActive
-                  ? 'bg-[#E8F0E7] dark:bg-[#1F352A] text-[#183D32] dark:text-[#EEF2EE] font-semibold'
-                  : 'text-[#39423B] dark:text-[#C5D1C7] hover:bg-[#F5F4EE] dark:hover:bg-[#1A2921] font-medium'
+                  ? 'bg-white/[0.1] text-white font-medium shadow-inner shadow-white/[0.04]'
+                  : 'text-[#B2C5B9] hover:bg-white/[0.05] hover:text-white font-normal'
               }`}
             >
               {isActive && (
                 <span
                   aria-hidden="true"
-                  className="absolute -left-2.5 top-1.5 bottom-1.5 w-1 rounded-r-full bg-[#183D32] dark:bg-[#A8B9A0]"
+                  className="absolute -left-2.5 top-1.5 bottom-1.5 w-[2.5px] rounded-r-full bg-[#5EC98E]"
                 />
               )}
               <span className="flex items-center gap-2.5 min-w-0">
                 <Icon
-                  className={`w-[16px] h-[16px] shrink-0 ${
-                    isActive ? 'text-[#183D32] dark:text-[#A8B9A0]' : 'text-[#525B54] dark:text-[#8EA292]'
+                  className={`w-[15px] h-[15px] shrink-0 ${
+                    isActive ? 'text-[#7ED4A3]' : 'text-[#7FA08E]'
                   }`}
                 />
                 <span className="truncate">{NAV_LABELS[language][item.id]}</span>
               </span>
               {item.id === 'alerts' && unreadCount > 0 && (
-                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#DC2626] text-white text-[10px] font-bold flex items-center justify-center tabular-nums shrink-0">
+                <span className="min-w-[18px] h-[18px] px-1 rounded-sm bg-[#A62828] text-white text-[10px] font-mono font-semibold flex items-center justify-center tabular-nums shrink-0">
                   {unreadCount}
                 </span>
               )}
@@ -188,12 +190,12 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
           );
         })}
 
-        {/* Expandable More Modules so all 15 modules remain accessible from the exact same sidebar */}
-        <div className="pt-2 mt-2 border-t border-[#ECEEE8] dark:border-[#24362D]">
+        {/* Expandable More Modules */}
+        <div className="pt-2.5 mt-2.5 border-t border-white/[0.08]">
           <button
             type="button"
             onClick={() => setMoreOpen((v) => !v)}
-            className="w-full px-3 py-1.5 rounded-lg text-[11.5px] font-semibold text-[#525B54] dark:text-[#A8B9A0] hover:bg-[#F5F4EE] dark:hover:bg-[#1A2921] flex items-center justify-between cursor-pointer"
+            className="w-full px-3 py-1.5 rounded-md text-[10.5px] font-mono uppercase tracking-[0.12em] text-[#7FA08E] hover:bg-white/[0.05] hover:text-white flex items-center justify-between cursor-pointer"
           >
             <span>{t.allModules}</span>
             {moreOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
@@ -209,13 +211,19 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
                     key={item.id}
                     type="button"
                     onClick={() => navigate(item.id)}
-                    className={`relative w-full px-3 py-1.5 rounded-lg text-[12px] flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`relative w-full px-3 py-1.5 rounded-md text-[12px] flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
                       isActive
-                        ? 'bg-[#E8F0E7] dark:bg-[#1F352A] text-[#183D32] dark:text-[#EEF2EE] font-semibold'
-                        : 'text-[#4B554D] dark:text-[#B6C4B9] hover:bg-[#F5F4EE] dark:hover:bg-[#1A2921] font-medium'
+                        ? 'bg-white/[0.1] text-white font-medium'
+                        : 'text-[#9CB3A5] hover:bg-white/[0.05] hover:text-white font-normal'
                     }`}
                   >
-                    <Icon className="w-3.5 h-3.5 shrink-0 opacity-85" />
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -left-2.5 top-1 bottom-1 w-[2.5px] rounded-r-full bg-[#5EC98E]"
+                      />
+                    )}
+                    <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-[#7ED4A3]' : 'text-[#6F8F7D]'}`} />
                     <span className="truncate">{NAV_LABELS[language][item.id]}</span>
                   </button>
                 );
@@ -233,24 +241,24 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
             setPitchModeOpen(true);
             onNavigate?.();
           }}
-          className="w-full py-1.5 px-3 rounded-lg border border-[#DCE0D8] dark:border-[#283E33] bg-[#FAFAF7] dark:bg-[#182620] hover:bg-[#E8F0E7] dark:hover:bg-[#1F352A] text-[#183D32] dark:text-[#DCE5DD] text-[11.5px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+          className="w-full py-1.5 px-3 rounded-md border border-white/[0.12] bg-white/[0.05] hover:bg-white/[0.11] text-[#E6EEE8] text-[11px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
         >
-          <Presentation className="w-3.5 h-3.5 text-[#525B54] dark:text-[#A8B9A0] shrink-0" />
+          <Presentation className="w-3.5 h-3.5 text-[#7ED4A3] shrink-0" />
           <span>Overview Deck</span>
         </button>
       </div>
 
       {/* Subtle Real Connection Status */}
       <div className="px-3 pb-2 shrink-0">
-        <div className="rounded-lg border border-[#E7E8E1] dark:border-[#24362D] bg-[#F6F7F4] dark:bg-[#0F1914] px-2.5 py-2 flex items-center justify-between text-[10px] font-mono">
-          <span className="inline-flex items-center gap-1.5 text-[#39423B] dark:text-[#C5D1C7]">
+        <div className="rounded-md border border-white/[0.08] bg-black/25 px-2.5 py-2 flex items-center justify-between text-[10px] font-mono">
+          <span className="inline-flex items-center gap-1.5 text-[#CBE0D3]">
             <span
-              className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-[#16A34A]' : 'bg-[#D97706]'}`}
+              className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-[#5EC98E]' : 'bg-[#EAB308]'}`}
               aria-hidden="true"
             />
-            {isOnline ? 'NET ONLINE' : 'OFFLINE MODE'}
+            {isOnline ? 'NET ONLINE' : 'OFFLINE'}
           </span>
-          <span className="text-[#667068] dark:text-[#8EA292]">v2.4</span>
+          <span className="text-[#7FA08E]">v2.4</span>
         </div>
       </div>
 
@@ -266,14 +274,14 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
             }
             setRoleMenuOpen((v) => !v);
           }}
-          className="w-full p-2 rounded-xl border border-[#E7E8E1] dark:border-[#24362D] bg-[#FAFAF7] dark:bg-[#1A2921] flex items-center gap-2 hover:bg-[#F0EDE5] dark:hover:bg-[#22352B] transition-colors cursor-pointer"
+          className="w-full p-2 rounded-md border border-white/[0.1] bg-white/[0.05] flex items-center gap-2 hover:bg-white/[0.1] transition-colors cursor-pointer"
         >
           {currentUser ? (
-            <div className="w-8 h-8 rounded-full shrink-0 bg-[#183D32] text-white text-[11px] font-bold flex items-center justify-center border border-[#183D32]">
+            <div className="w-8 h-8 rounded-md shrink-0 bg-[#5EC98E]/20 text-[#96E4B8] text-[11px] font-mono font-semibold flex items-center justify-center border border-[#5EC98E]/30">
               {currentUser.avatarInitials}
             </div>
           ) : (
-            <div className="w-8 h-8 rounded-full overflow-hidden shrink-0 border border-[#D9DCD2]">
+            <div className="w-8 h-8 rounded-md overflow-hidden shrink-0 border border-white/15">
               <SafeImage
                 src={PHOTO_ASSETS.priyankaAvatar}
                 alt="Guest profile preview"
@@ -283,19 +291,19 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
             </div>
           )}
           <div className="flex-1 min-w-0 text-left">
-            <div className="text-[11.5px] font-semibold text-[#242824] dark:text-[#EEF2EE] truncate leading-tight">
+            <div className="text-[11.5px] font-medium text-white truncate leading-tight">
               {currentUser?.name || 'Team CipherNova'}
             </div>
-            <div className="text-[10px] text-[#525B54] dark:text-[#A8B9A0] truncate leading-tight">
+            <div className="text-[10px] text-[#8DA998] truncate leading-tight">
               {currentUser ? `${currentUser.role}${currentUser.authType === 'preview' ? ' · Preview' : ''}` : `${role} · Team CipherNova`}
             </div>
           </div>
-          <ChevronDown className="w-3.5 h-3.5 text-[#525B54] dark:text-[#A8B9A0] shrink-0" />
+          <ChevronDown className="w-3.5 h-3.5 text-[#8DA998] shrink-0" />
         </button>
 
         {roleMenuOpen && (
-          <div className="absolute bottom-full left-2.5 right-2.5 mb-2 bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl shadow-lg p-1.5 z-50">
-            <div className="px-2.5 py-1 text-[10px] font-semibold text-[#525B54] dark:text-[#A8B9A0]">
+          <div className="absolute bottom-full left-2.5 right-2.5 mb-2 bg-[#10241D] border border-white/[0.14] rounded-md shadow-xl p-1.5 z-50 text-[#E6EEE8]">
+            <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider text-[#8DA998]">
               Switch Active Role
             </div>
             {(['Citizen', 'Responder', 'Authority', 'Admin'] as UserRole[]).map((r) => (
@@ -306,16 +314,16 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
                   setRole(r);
                   setRoleMenuOpen(false);
                 }}
-                className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs cursor-pointer transition-colors ${
+                className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs cursor-pointer transition-colors ${
                   role === r
-                    ? 'bg-[#E8F0E7] dark:bg-[#24362D] text-[#183D32] dark:text-white font-semibold'
-                    : 'text-[#242824] dark:text-[#C5D1C7] hover:bg-[#F5F4EE] dark:hover:bg-[#1F3128]'
+                    ? 'bg-white/[0.14] text-white font-semibold'
+                    : 'text-[#B2C5B9] hover:bg-white/[0.08] hover:text-white'
                 }`}
               >
                 {r}
               </button>
             ))}
-            <div className="mt-1 pt-1 border-t border-[#ECEEE8] dark:border-[#24362D] space-y-0.5">
+            <div className="mt-1 pt-1 border-t border-white/[0.1] space-y-0.5">
               {currentUser ? (
                 <>
                   <button
@@ -324,7 +332,7 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
                       setRoleMenuOpen(false);
                       openAuthModal('login');
                     }}
-                    className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#183D32] dark:text-[#A8D1B5] hover:bg-[#F5F4EE] dark:hover:bg-[#1F3128] flex items-center gap-1.5 cursor-pointer"
+                    className="w-full text-left px-2.5 py-1.5 rounded-md text-xs font-medium text-[#95E2B4] hover:bg-white/[0.08] flex items-center gap-1.5 cursor-pointer"
                   >
                     <LogIn className="w-3.5 h-3.5" />
                     <span>Manage Account</span>
@@ -335,7 +343,7 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
                       setRoleMenuOpen(false);
                       logout();
                     }}
-                    className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#991B1B] dark:text-[#FCA5A5] hover:bg-[#FEF2F2] dark:hover:bg-[#2B1919] flex items-center gap-1.5 cursor-pointer"
+                    className="w-full text-left px-2.5 py-1.5 rounded-md text-xs font-medium text-[#FCA5A5] hover:bg-[#3A1919] flex items-center gap-1.5 cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span>Sign Out</span>
@@ -349,7 +357,7 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
                       setRoleMenuOpen(false);
                       openAuthModal('login');
                     }}
-                    className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#183D32] dark:text-[#A8D1B5] hover:bg-[#F5F4EE] dark:hover:bg-[#1F3128] flex items-center gap-1.5 cursor-pointer"
+                    className="w-full text-left px-2.5 py-1.5 rounded-md text-xs font-medium text-[#95E2B4] hover:bg-white/[0.08] flex items-center gap-1.5 cursor-pointer"
                   >
                     <LogIn className="w-3.5 h-3.5" />
                     <span>Sign In</span>
@@ -360,7 +368,7 @@ export const UnifiedSidebar: React.FC<UnifiedSidebarProps> = ({
                       setRoleMenuOpen(false);
                       openAuthModal('register');
                     }}
-                    className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#242824] dark:text-[#C5D1C7] hover:bg-[#F5F4EE] dark:hover:bg-[#1F3128] flex items-center gap-1.5 cursor-pointer"
+                    className="w-full text-left px-2.5 py-1.5 rounded-md text-xs font-medium text-[#CFE0D6] hover:bg-white/[0.08] flex items-center gap-1.5 cursor-pointer"
                   >
                     <UserPlus className="w-3.5 h-3.5" />
                     <span>Create Account</span>

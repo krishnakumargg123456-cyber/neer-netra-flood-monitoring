@@ -118,8 +118,10 @@ export function runTrainedInference(input, hourlyPrecipSeries = []) {
   const dischargeSurgeRatio = clamp(Number(input.dischargeSurgeRatio) || 1.0, 0.5, 5);
   const soilMoisturePct = clamp(Number(input.soilMoisturePct) || 45, 0, 100);
   const pressureDrop3hHpa = clamp(Number(input.pressureDrop3hHpa) || 0.4, 0, 20);
-  const elevationM = clamp(Number(input.elevationM) ?? 180, 0, 5000);
-  const slopeDeg = clamp(Number(input.slopeDeg) ?? 4.0, 0.2, 45);
+  const rawElev = Number(input.elevationM);
+  const elevationM = clamp(Number.isFinite(rawElev) ? rawElev : 180, 0, 5000);
+  const rawSlope = Number(input.slopeDeg);
+  const slopeDeg = clamp(Number.isFinite(rawSlope) ? rawSlope : 4.0, 0.2, 45);
   const damReleaseBonusPct = clamp(Number(input.damReleaseBonusPct) || 0, 0, 50);
 
   let seismicProximityIdx = Number(input.seismicProximityIdx);
@@ -167,7 +169,7 @@ export function runTrainedInference(input, hourlyPrecipSeries = []) {
 
   const series =
     Array.isArray(hourlyPrecipSeries) && hourlyPrecipSeries.length > 0
-      ? hourlyPrecipSeries
+      ? hourlyPrecipSeries.slice(0, 168)
       : Array.from({ length: 72 }, (_, i) => ({
           hourIndex: i + 1,
           label: `+${i + 1}h`,

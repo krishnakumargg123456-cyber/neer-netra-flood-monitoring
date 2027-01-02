@@ -19,23 +19,23 @@ const SCENARIOS: ScenarioOption[] = [
     labelHi: 'बादल फटना / तेज़ उफ़ान (15 मि)',
     totalSeconds: 15 * 60,
     riskTag: 'CRITICAL · RED',
-    toneClass: 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA] dark:bg-[#2E1717] dark:text-[#FCA5A5] dark:border-[#632929]',
+    toneClass: 'bg-[#FBF2F2] text-[#962222] border-[#EBCBCB] dark:bg-[#2E1717] dark:text-[#F0AAAA] dark:border-[#532929]',
   },
   {
     id: 'flash',
     label: 'Flash Flood Window (45m)',
     labelHi: 'आकस्मिक बाढ़ चेतावनी (45 मि)',
     totalSeconds: 45 * 60,
-    riskTag: 'HIGH RISK · ORANGE',
-    toneClass: 'bg-[#FFF7ED] text-[#9A3412] border-[#FED7AA] dark:bg-[#2E2014] dark:text-[#FDBA74] dark:border-[#633E1E]',
+    riskTag: 'HIGH RISK · AMBER',
+    toneClass: 'bg-[#F8F1E1] text-[#7D5312] border-[#E8D8B5] dark:bg-[#2C2311] dark:text-[#DFC07A] dark:border-[#493A1C]',
   },
   {
     id: 'river',
     label: 'River Crest Rise (2h)',
     labelHi: 'नदी जलस्तर वृद्धि (2 घंटे)',
     totalSeconds: 120 * 60,
-    riskTag: 'WATCH · AMBER',
-    toneClass: 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A] dark:bg-[#2B2415] dark:text-[#FCD34D] dark:border-[#5C4B24]',
+    riskTag: 'WATCH · SLATE',
+    toneClass: 'bg-[#EEF4F8] text-[#0B5A74] border-[#CADCE8] dark:bg-[#132632] dark:text-[#89C4E1] dark:border-[#244457]',
   },
 ];
 
@@ -81,7 +81,7 @@ export const EvacuationTimerWidget: React.FC = () => {
   return (
     <section
       aria-label="Evacuation Countdown Timer"
-      className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl p-5 sm:p-6 shadow-xs space-y-4"
+      className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24342C] rounded-lg p-5 sm:p-6 space-y-4"
     >
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1">
@@ -120,7 +120,7 @@ export const EvacuationTimerWidget: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
         {/* Live Digital Countdown */}
-        <div className="lg:col-span-5 rounded-xl bg-[#0F2A22] text-white p-4 sm:p-5 flex items-center justify-between gap-4">
+        <div className="lg:col-span-5 rounded-md bg-[#10211B] border border-[#223B31] text-white p-4 sm:p-5 flex items-center justify-between gap-4">
           <div>
             <div className="text-[10px] uppercase tracking-[0.14em] text-[#A8D1B5] font-bold">
               {language === 'hi' ? 'बचा हुआ अनुमानित समय' : 'Time Left to Move'}

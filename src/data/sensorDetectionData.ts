@@ -53,20 +53,20 @@ export const STORM_SCENARIO_STEPS = [
 ];
 
 export const SOURCE_LABEL_STYLES: Record<SensorSourceLabel, string> = {
-  'LIVE DEVICE DATA': 'text-[#166534] dark:text-[#86EFAC]',
-  'SIMULATED DATA': 'text-[#525B54] dark:text-[#C5D1C7]',
-  'WEATHER FEED': 'text-[#1D4ED8] dark:text-[#93C5FD]',
-  'OFFICIAL SOURCE': 'text-[#183D32] dark:text-[#A8D1B5]',
-  UNAVAILABLE: 'text-[#B91C1C] dark:text-[#FCA5A5]',
-  'PENDING INTEGRATION': 'text-[#92400E] dark:text-[#FCD34D]',
+  'LIVE DEVICE DATA': 'text-[#175132] dark:text-[#8AD3A5]',
+  'SIMULATED DATA': 'text-[#59615C] dark:text-[#BCC8BF]',
+  'WEATHER FEED': 'text-[#0B6A88] dark:text-[#89C4E1]',
+  'OFFICIAL SOURCE': 'text-[#13342A] dark:text-[#A8D1B5]',
+  UNAVAILABLE: 'text-[#A62828] dark:text-[#F0AAAA]',
+  'PENDING INTEGRATION': 'text-[#7D5312] dark:text-[#DFC07A]',
 };
 
 export const EVENT_STATUS_STYLES: Record<SensorEventStatus, string> = {
-  DEMO: 'text-[#525B54] dark:text-[#C5D1C7]',
-  OBSERVED: 'text-[#183D32] dark:text-[#A8B9A0]',
-  UNVERIFIED: 'text-[#92400E] dark:text-[#FCD34D]',
-  CORROBORATED: 'text-[#1D4ED8] dark:text-[#93C5FD]',
-  OFFICIAL: 'text-[#166534] dark:text-[#86EFAC]',
+  DEMO: 'text-[#59615C] dark:text-[#BCC8BF]',
+  OBSERVED: 'text-[#13342A] dark:text-[#A8D1B5]',
+  UNVERIFIED: 'text-[#7D5312] dark:text-[#DFC07A]',
+  CORROBORATED: 'text-[#0B6A88] dark:text-[#89C4E1]',
+  OFFICIAL: 'text-[#175132] dark:text-[#8AD3A5]',
 };
 
 export const SENSOR_MODULE_LINKS: {

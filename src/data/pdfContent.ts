@@ -302,7 +302,7 @@ export const CORE_PYRAMID_FEATURES: CoreFeatureItem[] = [
     title: 'AI PREDICTION',
     desc: 'Analyzes data (weather, terrain, sensors) to predict high-risk zones and possible disaster impact.',
     targetModule: 'prediction',
-    protocol: 'Random Forest + LSTM (.pkl Ensemble)',
+    protocol: '25-Tree RF + L2 LogReg (HydroRF-v2.1)',
     latency: '1–72 h forecast horizon',
     batteryImpact: 'Serverless edge inference',
     highlight: 'Fuses Tomorrow.io, India-WRIS, USGS, NASA POWER & Agro data.',
@@ -529,7 +529,7 @@ export const OFFLINE_FAILSAFE_CHAIN: OfflineChainNode[] = [
     badge: 'SYNC',
     title: 'Cloud sync',
     subtitle: 'SQLite WAL + Express',
-    protocol: 'WebSocket Push Queue',
+    protocol: 'SSE Live Stream (/api/v1/stream/live)',
     accentHex: '#0D9488',
     latencyMs: 1820,
   },
@@ -564,7 +564,7 @@ export const TECH_STACK_COLUMNS: TechStackGroup[] = [
     category: 'Web Dashboard',
     accentHex: '#026AA2',
     role: 'Tactical GIS Radar',
-    items: ['Next.js 14', 'Leaflet', 'Offline tiles'],
+    items: ['React 19 + Vite', 'MapLibre / Leaflet', 'Offline tiles'],
   },
   {
     category: 'Backend & Cloud',
@@ -625,7 +625,7 @@ export const ARCHITECTURE_LAYERS: ArchitectureLayer[] = [
     subtitle: 'AI-Powered Intelligence',
     protocol: 'Edge Decision Graph',
     items: [
-      { label: 'Flood Risk Prediction', detail: 'Random Forest + LSTM' },
+      { label: 'Flood Risk Prediction', detail: '25-Tree RF + L2 LogReg (86.8% Acc)' },
       { label: 'Evacuation Timer & Alerts', detail: 'Storm · landslide · flash flood' },
       { label: 'Collapse & Entrapment Detection', detail: '"Are you safe?" · 3+ phones' },
       { label: 'Auto-SOS + Last GPS', detail: '15% battery auto-save' },
@@ -656,9 +656,9 @@ export const ARCHITECTURE_LAYERS: ArchitectureLayer[] = [
     num: '06',
     title: 'NDRF / Authority Response',
     subtitle: 'Actionable Information for Faster Rescue',
-    protocol: 'Next.js Tactical Command',
+    protocol: 'React 19 + Vite Tactical Command',
     items: [
-      { label: 'NDRF Dashboard', detail: 'Next.js · trapped victim GPS' },
+      { label: 'NDRF Dashboard', detail: 'React 19 · MapLibre + trapped victim GPS' },
       { label: 'NDRF Responder', detail: 'Prioritized dispatch & 5-sec breadcrumbs' },
       { label: 'Authorities', detail: 'NDMA · SDMA · CWC command oversight' },
     ],
@@ -683,7 +683,7 @@ export const FEASIBILITY_ITEMS: PillarCard[] = [
   },
   {
     title: 'Turnkey Deployment',
-    desc: 'Next.js 14 serverless API on Vercel Edge delivers instantaneous national-scale dispatch without server provisioning.',
+    desc: 'Express + SQLite WAL backend with 19 REST APIs and SSE live push delivers reliable low-latency dispatch with browser cache fallback.',
     metric: 'Edge serverless',
   },
 ];

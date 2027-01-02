@@ -891,13 +891,13 @@ export const TRANSPARENCY_DEFINITIONS: {
 ];
 
 export const TRANSPARENCY_BADGE_STYLES: Record<TransparencyStatus, string> = {
-  'LIVE DATA': 'text-[#166534] dark:text-[#86EFAC]',
-  VERIFIED: 'text-[#183D32] dark:text-[#A8D1B5]',
-  'COMMUNITY REPORTED': 'text-[#92400E] dark:text-[#FCD34D]',
-  HISTORICAL: 'text-[#92400E] dark:text-[#FBBF24]',
+  'LIVE DATA': 'text-[#175132] dark:text-[#86EFAC]',
+  VERIFIED: 'text-[#13342A] dark:text-[#A8D1B5]',
+  'COMMUNITY REPORTED': 'text-[#7D5312] dark:text-[#FCD34D]',
+  HISTORICAL: 'text-[#7D5312] dark:text-[#FBBF24]',
   'DEMO DATA': 'text-[#525B54] dark:text-[#C5D1C7]',
-  UNVERIFIED: 'text-[#64748B] dark:text-[#94A3B8]',
-  UNAVAILABLE: 'text-[#D94343] dark:text-[#FCA5A5]',
+  UNVERIFIED: 'text-[#52606D] dark:text-[#94A3B8]',
+  UNAVAILABLE: 'text-[#A62828] dark:text-[#FCA5A5]',
 };
 
 const SEARCH_HISTORY_KEY = 'neernetra_routing_search_history_v1';
@@ -957,26 +957,26 @@ export const ROAD_STATUS_META: Record<
   { colorHex: string; textClass: string; dash: boolean; label: string }
 > = {
   'Verified Clear': {
-    colorHex: '#15803D',
-    textClass: 'text-[#15803D] dark:text-[#86EFAC]',
+    colorHex: '#175132',
+    textClass: 'text-[#175132] dark:text-[#86EFAC]',
     dash: false,
     label: 'Verified Clear',
   },
   Caution: {
-    colorHex: '#E99A38',
-    textClass: 'text-[#B45309] dark:text-[#FCD34D]',
+    colorHex: '#7D5312',
+    textClass: 'text-[#7D5312] dark:text-[#FCD34D]',
     dash: false,
     label: 'Caution / Restricted',
   },
   'Flood-Affected': {
-    colorHex: '#D94343',
-    textClass: 'text-[#D94343] dark:text-[#FCA5A5]',
+    colorHex: '#A62828',
+    textClass: 'text-[#A62828] dark:text-[#FCA5A5]',
     dash: false,
     label: 'Reported Flood-Affected',
   },
   Unverified: {
-    colorHex: '#64748B',
-    textClass: 'text-[#64748B] dark:text-[#94A3B8]',
+    colorHex: '#52606D',
+    textClass: 'text-[#52606D] dark:text-[#94A3B8]',
     dash: true,
     label: 'Unverified',
   },

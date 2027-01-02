@@ -23,19 +23,20 @@ export const InteractiveFeatureStudio: React.FC = () => {
   const [active, setActive] = useState<StudioTab>('pipeline');
 
   return (
-    <section className="rounded-2xl overflow-hidden bg-[#10211B] border border-[#20382F] text-[#F5F7F5]">
-      <div className="p-5 sm:p-8 lg:p-9 space-y-6">
+    <section className="nn-topo-dark rounded-xl overflow-hidden border border-white/[0.1] text-[#F5F7F5] shadow-[0_24px_60px_-28px_rgba(9,23,18,0.65)]">
+      <div className="p-6 sm:p-9 lg:p-11 space-y-7">
         {/* Clean Editorial Header */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-white/10 pb-5">
-          <div className="space-y-1.5 max-w-2xl">
-            <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#9BC4AA]">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-white/[0.1] pb-5">
+          <div className="space-y-2 max-w-2xl">
+            <div className="inline-flex items-center gap-2.5 text-[10.5px] font-mono uppercase tracking-[0.16em] text-[#7ED4A3]">
+              <span className="w-5 h-px bg-[#7ED4A3]/70" aria-hidden="true" />
               System Architecture
             </div>
-            <h2 className="font-display text-2xl sm:text-[32px] font-semibold tracking-tight text-white leading-[1.15]">
+            <h2 className="font-display text-3xl sm:text-[38px] font-medium tracking-[-0.02em] text-white leading-[1.08]">
               How detection, forecasting, and relay fit together
             </h2>
             <p className="text-xs sm:text-sm text-[#B8CABF] leading-relaxed">
-              Test sensor spikes, inspect the nine-layer architecture, compare cellular blackout response, or execute endpoints against the REST contract.
+              Test sensor spikes, inspect the nine-layer architecture, compare cellular blackout response, or execute endpoints against the live 19-API contract.
             </p>
           </div>
         </div>

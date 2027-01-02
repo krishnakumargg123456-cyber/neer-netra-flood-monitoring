@@ -397,7 +397,7 @@ export const JuryPitchModal: React.FC = () => {
                     '03 · Rescue Pipeline — RF+LSTM, Evac Timer, Collapse Check (3+ phones), 15% Auto-SOS',
                     '04 · Encrypted Mesh Relay — TTL=7 Store-and-Forward Bridge',
                     '05 · Cloud Intelligence — SQLite WAL, Express (19 REST APIs), Trained RF+LogReg',
-                    '06 · NDRF / Authority Response — Next.js Tactical Radar & 5-sec GPS',
+                    '06 · NDRF / Authority Response — React 19 + MapLibre Radar & 5-sec GPS',
                   ].map((line) => (
                     <div key={line} className="rounded-xl bg-white/8 border border-white/12 px-4 py-2.5 text-xs text-[#EEF2EE] flex items-start gap-2">
                       <CheckCircle2 className="w-4 h-4 text-[#4ADE80] shrink-0 mt-0.5" />

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   RotateCcw,
   Search,
@@ -17,10 +17,22 @@ import {
   Radio,
   ArrowRight,
   X,
+  RefreshCw,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
-import { ModuleHeader, RoleGate, RiskLabel } from '../components/ui/Shared';
+import { RoleGate, RiskLabel } from '../components/ui/Shared';
+import { apiRequest, type DbStatsInfo } from '../data/apiClient';
 import type { UserRole, RiskLevel } from '../types';
+
+interface HealthPayload {
+  ok: boolean;
+  service: string;
+  uptimeSec: number;
+  sseClients: number;
+  geminiConfigured: boolean;
+  model: { version: string; treeCount: number; accuracyPct: number; rocAuc: number };
+  database: DbStatsInfo;
+}
 
 type AdminTab = 'users' | 'basins' | 'logs' | 'rbac' | 'health';
 
@@ -55,6 +67,10 @@ export const AdminPanelPage: React.FC = () => {
     resetDemoData,
     setActiveModule,
     addActivityLog,
+    backendStatus,
+    sseConnected,
+    dbInfo,
+    mlModelVersion,
   } = usePlatform();
 
   const [tab, setTab] = useState<AdminTab>('users');
@@ -64,11 +80,49 @@ export const AdminPanelPage: React.FC = () => {
   const [logQuery, setLogQuery] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [healthData, setHealthData] = useState<HealthPayload | null>(null);
+  const [healthLatencyMs, setHealthLatencyMs] = useState<number | null>(null);
+  const [healthLoading, setHealthLoading] = useState(false);
+  const toastTimerRef = useRef<number | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
-    window.setTimeout(() => setToast(null), 2600);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
   };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setConfirmReset(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const fetchHealth = async (notify = false) => {
+    setHealthLoading(true);
+    const res = await apiRequest<HealthPayload>('/api/v1/health', { timeoutMs: 6000 });
+    if (res.ok && res.data) {
+      setHealthData(res.data);
+      setHealthLatencyMs(res.latencyMs);
+      if (notify) showToast(`Backend health checked (${res.latencyMs}ms · ${res.data.database.sizeKb} KB SQLite).`);
+    } else if (notify) {
+      showToast('Backend offline — running browser cache diagnostics.');
+    }
+    setHealthLoading(false);
+  };
+
+  useEffect(() => {
+    if (backendStatus !== 'online') return;
+    void fetchHealth(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [backendStatus]);
 
   const filteredUsers = useMemo(() => {
     const q = userQuery.trim().toLowerCase();
@@ -149,43 +203,101 @@ export const AdminPanelPage: React.FC = () => {
     const hasMotion = hasWindow && 'DeviceMotionEvent' in window;
 
     return [
+      {
+        label: 'Express + SQLite Backend',
+        value: backendStatus === 'online' ? `Online (${healthLatencyMs ?? '—'}ms)` : 'Offline Fallback',
+        ok: backendStatus === 'online',
+        detail: backendStatus === 'online'
+          ? `${healthData?.database?.engine || dbInfo?.engine || 'SQLite WAL'} · ${healthData?.database?.sizeKb ?? dbInfo?.sizeKb ?? '—'} KB · uptime ${healthData?.uptimeSec ?? 0}s`
+          : 'Start npm run dev:full to persist accounts, logs, and drill overrides to SQLite.',
+      },
+      {
+        label: 'SSE Live Stream & ML',
+        value: sseConnected ? `Connected (${healthData?.sseClients ?? 1})` : 'Standby',
+        ok: sseConnected || backendStatus === 'online',
+        detail: `${healthData?.model?.version || mlModelVersion} (${healthData?.model?.accuracyPct ?? 86.8}% Acc, AUC ${healthData?.model?.rocAuc ?? 0.939}).`,
+      },
       { label: 'Network Connectivity', value: isOnline ? 'Online' : 'Offline Fallback', ok: isOnline, detail: isOnline ? 'Live map tiles & weather endpoints reachable.' : 'Operating from cached GeoJSON & local state.' },
       { label: 'Local Persistence', value: hasStorage ? 'Healthy' : 'Restricted', ok: hasStorage, detail: 'Persists SOS queue, alerts, checklists & roles.' },
       { label: 'Service Worker (PWA)', value: hasSW ? 'Supported' : 'Unavailable', ok: hasSW, detail: 'Pre-caches India GeoJSON boundaries for offline mode.' },
-      { label: 'Web Audio Siren Synth', value: hasAudio ? 'Ready' : 'Unavailable', ok: hasAudio, detail: 'Powers TEST MODE audio siren sweep locally.' },
-      { label: 'DeviceMotion Sensor API', value: hasMotion ? 'Available' : 'Simulated Only', ok: hasMotion, detail: 'Desktop browsers use simulated accelerometer streams.' },
-      { label: 'Target Backend APIs', value: '19 Spec Ready', ok: true, detail: 'NDMA / SDMA / CWC contract documented in Architecture.' },
+      { label: 'Web Audio / DeviceMotion', value: `${hasAudio ? 'Audio' : 'No Audio'} · ${hasMotion ? 'Motion' : 'Sim'}`, ok: hasAudio, detail: 'Drives local siren sweep & accelerometer entrapment probe.' },
     ];
-  }, []);
+  }, [backendStatus, sseConnected, healthData, healthLatencyMs, dbInfo, mlModelVersion]);
+
+  const activeDbTables = healthData?.database?.tables || dbInfo?.tables || null;
 
   return (
     <div className="space-y-6">
-      <ModuleHeader
-        index="15"
-        title="Admin Panel"
-        statusText="Centralized Platform Administration · Role-Gated"
-        subtitle="Manage role-based accounts, override basin risk tiers for evacuation drills, audit activity logs, inspect RBAC permissions, and monitor runtime health."
-        action={
-          <div className="flex flex-wrap items-center gap-2">
+      <header className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24362D] rounded-lg p-5 sm:p-6 space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+          <div className="space-y-2 max-w-3xl">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[#525B54] dark:text-[#A8B9A0]">
+              <button
+                type="button"
+                onClick={() => setActiveModule('home')}
+                className="hover:text-[#13342A] dark:hover:text-[#EEF2EE] cursor-pointer"
+              >
+                Home
+              </button>
+              <span className="text-[#B8B4A7] dark:text-[#3A4D43]">/</span>
+              <span className="text-[#13342A] dark:text-[#EEF2EE]">Admin Panel</span>
+              <span aria-hidden="true">·</span>
+              <span
+                className={`px-2 py-0.5 rounded-sm text-[10.5px] font-mono ${
+                  backendStatus === 'online'
+                    ? 'bg-[#E9F3EC] dark:bg-[#1F352A] text-[#175132] dark:text-[#86EFAC]'
+                    : 'bg-[#F8F1E1] dark:bg-[#2B2312] text-[#7D5312] dark:text-[#FCD34D]'
+                }`}
+              >
+                {backendStatus === 'online' ? `SQLite WAL · ${sseConnected ? 'SSE Live' : 'REST Ready'}` : 'Local Cache Mode'}
+              </span>
+            </div>
+            <h1 className="font-display text-3xl sm:text-4xl font-medium text-[#13342A] dark:text-[#EEF2EE] tracking-tight leading-[1.12]">
+              Admin Panel &amp; Governance
+            </h1>
+            <p className="text-sm text-[#525B54] dark:text-[#C5D1C7]">
+              Manage RBAC user accounts, override basin risk tiers for evacuation drills, export SQLite audit trails, and inspect live backend health.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={healthLoading}
+              onClick={() => void fetchHealth(true)}
+              className="px-3 py-2 text-xs font-medium bg-[#F6F6F2] dark:bg-[#0E1512] border border-[#E2E2DC] dark:border-[#2A3F34] text-[#13342A] dark:text-[#EEF2EE] rounded-md hover:bg-[#EFEFE9] flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${healthLoading ? 'animate-spin' : ''}`} />
+              Check Health
+            </button>
             <button
               type="button"
               onClick={handleExportLogs}
-              className="px-3.5 py-2 text-xs font-semibold bg-[#183D32] hover:bg-[#112D24] text-white rounded-lg flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="px-3.5 py-2 text-xs font-medium bg-[#13342A] hover:bg-[#1D4B3D] text-white rounded-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
-              Export Audit CSV
+              Export CSV
             </button>
+            {backendStatus === 'online' && (
+              <a
+                href="/api/v1/audit/export?format=csv"
+                download="neernetra-audit-log.csv"
+                className="px-3.5 py-2 text-xs font-medium border border-[#E2E2DC] dark:border-[#2A3F34] bg-white dark:bg-[#141E19] text-[#13342A] dark:text-[#EEF2EE] rounded-md hover:bg-[#EFEFE9] flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <Database className="w-3.5 h-3.5" />
+                Server Audit
+              </a>
+            )}
             <button
               type="button"
               onClick={() => setConfirmReset(true)}
-              className="px-3.5 py-2 text-xs font-semibold bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#2A3F34] text-[#991B1B] dark:text-[#FCA5A5] rounded-lg hover:bg-[#FEF2F2] dark:hover:bg-[#2E1717] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="px-3.5 py-2 text-xs font-medium bg-white dark:bg-[#141E19] border border-[#E5BABA] dark:border-[#7F1D1D] text-[#A62828] dark:text-[#FCA5A5] rounded-md hover:bg-[#FBF2F2] dark:hover:bg-[#2E1717] flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              Reset Demo Data
+              Reset Local State
             </button>
           </div>
-        }
-      />
+        </div>
+      </header>
 
       {toast && (
         <div
@@ -614,7 +726,35 @@ export const AdminPanelPage: React.FC = () => {
               ))}
             </div>
 
-            <div className="rounded-2xl bg-[#F0EDE5] dark:bg-[#16221C] border border-[#E2DDD0] dark:border-[#24362D] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+            {activeDbTables && (
+              <div className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24362D] rounded-lg p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-display text-lg font-medium text-[#13342A] dark:text-[#EEF2EE]">
+                    SQLite Table Row Inventory
+                  </h3>
+                  <span className="text-[10.5px] font-mono text-[#525B54] dark:text-[#A8B9A0]">
+                    {healthData?.database?.path || dbInfo?.path || 'neernetra.db'} · {healthData?.database?.sizeKb ?? dbInfo?.sizeKb ?? 0} KB
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2.5 text-xs">
+                  {Object.entries(activeDbTables).map(([tbl, count]) => (
+                    <div
+                      key={tbl}
+                      className="p-2.5 rounded-md bg-[#F6F6F2] dark:bg-[#0E1512] border border-[#E2E2DC] dark:border-[#24362D]"
+                    >
+                      <div className="text-[10px] font-mono text-[#525B54] dark:text-[#96A69A] truncate">
+                        {tbl}
+                      </div>
+                      <div className="font-mono tabular-nums text-base font-semibold text-[#13342A] dark:text-[#EEF2EE]">
+                        {count}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="rounded-lg bg-[#EFEFE9] dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24362D] p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
               <span className="text-[#242824] dark:text-[#DCE5DD]">
                 Inspect the 19 REST API contracts, India-WRIS schema mapping, and government system integrations.
               </span>

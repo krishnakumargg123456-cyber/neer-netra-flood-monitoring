@@ -22,6 +22,8 @@ import {
 import { usePlatform } from '../context/PlatformContext';
 import { AlertDetailModal, ALERT_COLOR_TOKENS } from '../components/AlertDetailModal';
 import { EvacuationTimerWidget } from '../components/EvacuationTimerWidget';
+import { apiRequest } from '../data/apiClient';
+import { PHOTO_ASSETS } from '../data/neernetraData';
 import type { AlertCategory, FloodAlert, NotificationPreference } from '../types';
 
 const SEVERITY_ORDER: Record<AlertCategory, number> = {
@@ -111,6 +113,7 @@ export const SmartAlertsPage: React.FC = () => {
     toggleLocationSubscribed,
     setActiveModule,
     openBasinOnMap,
+    backendStatus,
   } = usePlatform();
 
   // Filter & Search state
@@ -144,11 +147,14 @@ export const SmartAlertsPage: React.FC = () => {
 
   const historyRef = useRef<HTMLDivElement | null>(null);
   const prefsRef = useRef<HTMLDivElement | null>(null);
+  const feedbackTimerRef = useRef<number | null>(null);
   const canManage = role === 'Authority' || role === 'Admin';
+  const [capSending, setCapSending] = useState(false);
 
   const flashFeedback = (msg: string) => {
+    if (feedbackTimerRef.current) window.clearTimeout(feedbackTimerRef.current);
     setFeedback(msg);
-    setTimeout(() => setFeedback(null), 4000);
+    feedbackTimerRef.current = window.setTimeout(() => setFeedback(null), 4000);
   };
 
   // Dynamic filter dropdown options derived from real basins & alerts
@@ -201,7 +207,15 @@ export const SmartAlertsPage: React.FC = () => {
       if (districtFilter !== 'All' && !a.location.toLowerCase().includes(districtFilter.toLowerCase())) {
         return false;
       }
-      if (dateFilter === 'today' && !a.issuedAt.includes('2026-12-20')) return false;
+      if (dateFilter === 'today') {
+        const todayIso = new Date().toISOString().slice(0, 10);
+        const todayIST = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'Asia/Kolkata' });
+        const matchesToday =
+          a.issuedAt.includes(todayIso) ||
+          a.issuedAt.includes(todayIST) ||
+          !/\d{4}-\d{2}-\d{2}/.test(a.issuedAt);
+        if (!matchesToday) return false;
+      }
       if (q) {
         const hay = `${a.id} ${a.title} ${a.location} ${a.message} ${a.source}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -238,21 +252,54 @@ export const SmartAlertsPage: React.FC = () => {
     e.preventDefault();
     if (!title.trim() || !message.trim()) return;
     const basin = basins.find((b) => b.id === basinId);
+    const expiry = new Date(Date.now() + 24 * 60 * 60 * 1000).toLocaleString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Asia/Kolkata',
+    }) + ' IST';
     addAlert({
       title: title.trim(),
       location: basin ? `${basin.district}, ${basin.state}` : 'Monitored Region',
       basinId,
       category,
       message: message.trim(),
-      expiresAt: '2026-12-21 12:00 IST',
+      expiresAt: expiry,
       status: 'Active',
-      source: `${role} Console (Demo)`,
+      source: `${role} Console`,
       isDemo: true,
     });
     setTitle('');
     setMessage('');
     setShowComposer(false);
-    flashFeedback('Prototype alert published and recorded in the audit log.');
+    flashFeedback('Alert published and recorded in the audit log.');
+  };
+
+  const handleSimulateCapWebhook = async () => {
+    if (backendStatus !== 'online') {
+      flashFeedback('Start the Express backend to test live CAP-v1.2 webhook ingestion.');
+      return;
+    }
+    setCapSending(true);
+    const targetBasin = basins[0];
+    const res = await apiRequest<{ alert_id: string }>('/api/v1/webhooks/ndma-sachet', {
+      method: 'POST',
+      timeoutMs: 5000,
+      body: JSON.stringify({
+        title: `CAP-v1.2 Watch: ${targetBasin.name} Rising Outflow`,
+        location: `${targetBasin.district}, ${targetBasin.state}`,
+        basinId: targetBasin.id,
+        severity: 'High Risk',
+        message: 'Sample Common Alerting Protocol v1.2 feed test ingested via /api/v1/webhooks/ndma-sachet.',
+      }),
+    });
+    setCapSending(false);
+    if (res.ok && res.data) {
+      flashFeedback(`CAP-v1.2 webhook ingested (${res.data.alert_id}) — pushed via SSE.`);
+    } else {
+      flashFeedback('CAP-v1.2 webhook request failed.');
+    }
   };
 
   const handleOpenMap = (targetBasinId: string) => {
@@ -279,6 +326,13 @@ export const SmartAlertsPage: React.FC = () => {
       setBrowserPermStatus(perm);
       if (perm === 'granted') {
         handleSaveDeliveryPrefs({ ...deliveryPrefs, browserPush: true });
+        try {
+          new Notification('NeerNetra Alert Channel Active', {
+            body: 'Browser flood notifications are now verified for this device.',
+          });
+        } catch {
+          // ignore sandboxed notification errors
+        }
       }
     } catch {
       setBrowserPermStatus('denied');
@@ -333,44 +387,51 @@ export const SmartAlertsPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* 1. Professional Page Header */}
-      <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 pb-5 border-b border-[#E7E8E1] dark:border-[#24362D]">
+      {/* 1. Editorial Page Header */}
+      <header className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24342C] rounded-lg p-5 sm:p-6 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
         <div className="space-y-1.5 max-w-2xl">
-          <nav aria-label="Breadcrumb" className="text-xs text-[#525B54] dark:text-[#A8B9A0] flex items-center gap-1.5">
+          <nav aria-label="Breadcrumb" className="text-xs text-[#59615C] dark:text-[#96A69B] flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setActiveModule('home')}
-              className="hover:text-[#183D32] dark:hover:text-white cursor-pointer"
+              className="hover:text-[#13342A] dark:hover:text-white cursor-pointer"
             >
               Home
             </button>
-            <ChevronRight className="w-3.5 h-3.5 opacity-60" />
-            <span className="font-medium text-[#183D32] dark:text-[#EEF2EE]">Smart Alerts</span>
+            <ChevronRight className="w-3.5 h-3.5 opacity-55" />
+            <span className="font-medium text-[#13342A] dark:text-[#F1F3EF]">Smart Alerts</span>
           </nav>
-          <div className="text-[11px] font-semibold uppercase tracking-widest text-[#397B58] dark:text-[#A8B9A0] pt-1">
-            Module 04 · Hyper-Local Notifications
+          <div className="font-mono text-[10.5px] font-medium uppercase tracking-[0.14em] text-[#2E5E4A] dark:text-[#8CCAA0] pt-1">
+            Module 04 · CAP-v1.2 &amp; Hyper-Local Advisories
           </div>
-          <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#183D32] dark:text-[#EEF2EE]">
+          <h1 className="font-display text-3xl sm:text-[34px] font-medium tracking-[-0.02em] text-[#13342A] dark:text-[#F2F4F0] leading-[1.12]">
             Smart Alert Centre
           </h1>
-          <p className="text-sm font-medium text-[#244B3B] dark:text-[#DCE5DD]">
-            Stay informed. Stay prepared. Stay safe.
-          </p>
-          <p className="text-sm text-[#525B54] dark:text-[#A8B9A0] leading-relaxed">
-            Receive location-based flood warnings, monitor rising water conditions and access critical emergency information before situations become dangerous.
+          <p className="text-[13.5px] text-[#4C544F] dark:text-[#B4C0B7] leading-relaxed">
+            Location-based flood warnings, evacuation countdown timers, live CAP-v1.2 webhook ingestion, and audible siren checks synchronized with SQLite &amp; SSE.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {canManage && (
-            <button
-              type="button"
-              onClick={() => setShowComposer((v) => !v)}
-              className="px-3.5 py-2.5 text-xs font-semibold rounded-lg border border-[#183D32] dark:border-[#A8B9A0] bg-white dark:bg-[#16221C] text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#E8F0E7] dark:hover:bg-[#1F352A] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Issue Alert
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => void handleSimulateCapWebhook()}
+                disabled={capSending}
+                className="px-3 py-2 text-xs font-medium rounded-md border border-[#D8D8D0] dark:border-[#2E4238] bg-[#F6F6F2] dark:bg-[#1B2822] text-[#13342A] dark:text-[#EDF0EC] hover:bg-[#ECECE6] cursor-pointer whitespace-nowrap disabled:opacity-60"
+              >
+                {capSending ? 'Sending…' : 'Test CAP Webhook'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowComposer((v) => !v)}
+                className="px-3.5 py-2 text-xs font-medium rounded-md border border-[#13342A] dark:border-[#8CCAA0] bg-white dark:bg-[#141E19] text-[#13342A] dark:text-[#EDF0EC] hover:bg-[#EEF5F0] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Issue Alert
+              </button>
+            </>
           )}
           <button
             type="button"
@@ -378,15 +439,15 @@ export const SmartAlertsPage: React.FC = () => {
               setHistoryOpen(true);
               historyRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }}
-            className="px-3.5 py-2.5 text-xs font-medium rounded-lg border border-[#DCDAD0] dark:border-[#2A3F34] bg-white dark:bg-[#16221C] text-[#242824] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="px-3 py-2 text-xs font-medium rounded-md border border-[#D8D8D0] dark:border-[#2E4238] bg-white dark:bg-[#141E19] text-[#242C28] dark:text-[#EDF0EC] hover:bg-[#F6F6F2] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <History className="w-3.5 h-3.5" />
-            Notification History
+            History
           </button>
           <button
             type="button"
             onClick={() => triggerSiren('Emergency Siren Audio System Test')}
-            className="px-3.5 py-2.5 text-xs font-medium rounded-lg border border-[#E8BABA] dark:border-[#5E2828] bg-[#FDF4F4] dark:bg-[#2A1616] text-[#C62828] dark:text-[#FCA5A5] hover:bg-[#FAE6E6] dark:hover:bg-[#3A1E1E] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="px-3 py-2 text-xs font-medium rounded-md border border-[#EBCBCB] dark:border-[#532929] bg-[#FBF2F2] dark:bg-[#2F1919] text-[#A62828] dark:text-[#F0AAAA] hover:bg-[#F5E2E2] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <Volume2 className="w-3.5 h-3.5" />
             Test Siren
@@ -394,9 +455,9 @@ export const SmartAlertsPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveModule('sos')}
-            className="px-4 py-2.5 text-xs font-semibold rounded-lg bg-[#C62828] hover:bg-[#A62020] text-white inline-flex items-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap"
+            className="px-3.5 py-2 text-xs font-medium rounded-md bg-[#A62828] hover:bg-[#8D2020] text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
-            <AlertOctagon className="w-4 h-4" />
+            <AlertOctagon className="w-3.5 h-3.5" />
             Emergency SOS
           </button>
         </div>
@@ -883,12 +944,36 @@ export const SmartAlertsPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => {
+                            updateAlertStatus(alert.id, 'Monitoring');
+                            flashFeedback(`Alert ${alert.id} moved to Monitoring.`);
+                          }}
+                          className="px-2 py-1.5 text-[#7D5312] dark:text-[#DFC07A] hover:underline font-medium cursor-pointer whitespace-nowrap"
+                        >
+                          Monitor
+                        </button>
+                      )}
+                      {canManage && alert.status !== 'Resolved' && (
+                        <button
+                          type="button"
+                          onClick={() => {
                             updateAlertStatus(alert.id, 'Resolved');
                             flashFeedback(`Alert ${alert.id} marked Resolved and logged in audit trail.`);
                           }}
-                          className="px-2.5 py-1.5 text-[#397B58] dark:text-[#86EFAC] hover:underline font-medium cursor-pointer whitespace-nowrap"
+                          className="px-2 py-1.5 text-[#175132] dark:text-[#8AD3A5] hover:underline font-medium cursor-pointer whitespace-nowrap"
                         >
                           Resolve
+                        </button>
+                      )}
+                      {canManage && alert.status === 'Resolved' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateAlertStatus(alert.id, 'Active');
+                            flashFeedback(`Alert ${alert.id} reopened as Active.`);
+                          }}
+                          className="px-2 py-1.5 text-[#0B6A88] dark:text-[#89C4E1] hover:underline font-medium cursor-pointer whitespace-nowrap"
+                        >
+                          Reopen
                         </button>
                       )}
                     </div>
@@ -1200,9 +1285,7 @@ export const SmartAlertsPage: React.FC = () => {
             <button
               type="button"
               onClick={handleExportCSV}
-              disabled={!canManage}
-              title={canManage ? 'Export alert records as CSV' : 'Switch role to Authority or Admin to export'}
-              className="px-3 py-1.5 rounded-lg border border-[#DCDAD0] dark:border-[#2A3F34] text-xs font-medium text-[#183D32] dark:text-[#EEF2EE] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128] disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 rounded-md border border-[#D8D8D0] dark:border-[#293B32] text-xs font-medium text-[#13342A] dark:text-[#EDF0EC] hover:bg-[#F6F6F2] dark:hover:bg-[#1B2822] inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
               Export CSV
@@ -1273,10 +1356,49 @@ export const SmartAlertsPage: React.FC = () => {
         )}
       </section>
 
-      {/* 8. Bottom Safety Information Banner */}
-      <section className="bg-[#183D32] text-white rounded-2xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-5">
+      {/* 8. Documentary Preparedness Strip + Safety Footer */}
+      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <article className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24342C] rounded-lg overflow-hidden">
+          <div className="aspect-[16/9] overflow-hidden bg-[#E7EAE5]">
+            <img src={PHOTO_ASSETS.alertSirenMast} alt="Solar-powered public flood warning siren mast on riverbank embankment" className="w-full h-full object-cover" loading="lazy" />
+          </div>
+          <div className="p-4 space-y-1">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#A62828] dark:text-[#F0AAAA]">Public Warning Layer</div>
+            <h3 className="font-display text-lg font-medium text-[#13342A] dark:text-[#F1F3EF]">Riverbank Siren Masts</h3>
+            <p className="text-xs text-[#59615C] dark:text-[#9AA99E] leading-relaxed">
+              Pairs village horn towers with mobile DND-override sirens so alerts reach households even during sleep or power cuts.
+            </p>
+          </div>
+        </article>
+        <article className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24342C] rounded-lg overflow-hidden">
+          <div className="aspect-[16/9] overflow-hidden bg-[#E7EAE5]">
+            <img src={PHOTO_ASSETS.sirenCard} alt="Emergency warning beacon and rain alert infrastructure" className="w-full h-full object-cover" loading="lazy" />
+          </div>
+          <div className="p-4 space-y-1">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#2E5E4A] dark:text-[#8CCAA0]">Protocol Interop</div>
+            <h3 className="font-display text-lg font-medium text-[#13342A] dark:text-[#F1F3EF]">CAP-v1.2 Feed Ready</h3>
+            <p className="text-xs text-[#59615C] dark:text-[#9AA99E] leading-relaxed">
+              Standardized webhook at <code className="font-mono text-[11px]">/api/v1/webhooks/ndma-sachet</code> fans verified bulletins over SSE immediately.
+            </p>
+          </div>
+        </article>
+        <article className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24342C] rounded-lg overflow-hidden">
+          <div className="aspect-[16/9] overflow-hidden bg-[#E7EAE5]">
+            <img src={PHOTO_ASSETS.evacShelter} alt="Elevated community flood shelter during monsoon" className="w-full h-full object-cover" loading="lazy" />
+          </div>
+          <div className="p-4 space-y-1">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#2E5E4A] dark:text-[#8CCAA0]">Actionable Windows</div>
+            <h3 className="font-display text-lg font-medium text-[#13342A] dark:text-[#F1F3EF]">Guided Evacuation Timing</h3>
+            <p className="text-xs text-[#59615C] dark:text-[#9AA99E] leading-relaxed">
+              Every active alert links straight to elevated safe-shelter corridors and emergency contact numbers (112 / 1070 / 1077).
+            </p>
+          </div>
+        </article>
+      </section>
+
+      <section className="bg-[#10211B] border border-[#223B31] text-white rounded-lg p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-5">
         <div className="space-y-1.5 max-w-2xl">
-          <h2 className="font-display text-2xl sm:text-3xl font-semibold text-white">
+          <h2 className="font-display text-2xl sm:text-3xl font-medium text-white">
             When Every Minute Matters.
           </h2>
           <p className="text-sm text-[#DCE5DD] leading-relaxed">
@@ -1287,7 +1409,7 @@ export const SmartAlertsPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveModule('resources')}
-            className="px-4 py-2.5 rounded-lg bg-[#F0EDE5] hover:bg-white text-[#183D32] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="px-4 py-2 rounded-md bg-white hover:bg-[#ECECE6] text-[#10211B] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <ShieldCheck className="w-4 h-4" />
             Emergency Resources
@@ -1295,7 +1417,7 @@ export const SmartAlertsPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveModule('resources')}
-            className="px-4 py-2.5 rounded-lg border border-white/35 hover:bg-white/10 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="px-4 py-2 rounded-md border border-white/30 hover:bg-white/10 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <BookOpen className="w-4 h-4" />
             Safety Guidelines

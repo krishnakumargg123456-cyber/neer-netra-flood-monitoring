@@ -32,6 +32,13 @@ export const PHOTO_ASSETS = {
   fieldGauge: '/src/assets/images/field_hydro_gauge_india.jpg',
   evacShelter: '/src/assets/images/evacuation_shelter_india.jpg',
   citizenValleyPhone: '/src/assets/images/citizen_phone_monsoon_valley.jpg',
+  brahmaputraAerial: '/src/assets/images/map_brahmaputra_aerial.jpg',
+  weatherRadarIndia: '/src/assets/images/map_weather_radar_india.jpg',
+  watershedTelemetry: '/src/assets/images/ai_watershed_telemetry_india.jpg',
+  sensorFieldOutpost: '/src/assets/images/sensor_field_outpost_india.jpg',
+  monitorFieldReadiness: '/src/assets/images/monitor_field_readiness_india.jpg',
+  alertSirenMast: '/src/assets/images/alert_siren_mast_india.jpg',
+  meshRelayVolunteers: '/src/assets/images/mesh_relay_volunteers_india.jpg',
 };
 
 export const INITIAL_BASINS: RiverBasin[] = [

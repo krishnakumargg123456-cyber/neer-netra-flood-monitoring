@@ -6,18 +6,18 @@
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-canvas: #F6F6F2;
+  --color-canvas: #F5F3EE;
   --color-surface: #FFFFFF;
-  --color-beige: #EFECE4;
-  --color-beige-dark: #E2DDD0;
-  --color-sage-tint: #E7EEE8;
+  --color-beige: #ECE9E0;
+  --color-beige-dark: #DDD8CA;
+  --color-sage-tint: #E4EDE6;
   --color-sage: #8EA396;
   --color-forest: #13342A;
-  --color-forest-deep: #0D241D;
+  --color-forest-deep: #0A1B15;
   --color-forest-mid: #1F473B;
-  --color-ink: #1C201D;
-  --color-ink-muted: #525B54;
-  --color-hairline: #E2E2DC;
+  --color-ink: #171D19;
+  --color-ink-muted: #4E5850;
+  --color-hairline: #DFDDD4;
 }
 
 @layer base {
@@ -195,6 +195,65 @@ html.dark .nn-hero-glow {
   background-image: linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
   background-size: 28px 28px;
+}
+
+/* Cartographic topographic texture for flagship dark observatory bands */
+.nn-topo-dark {
+  background-color: #0B1B15;
+  background-image:
+    radial-gradient(ellipse 80% 60% at 15% 15%, rgba(94, 201, 142, 0.09), transparent 60%),
+    radial-gradient(ellipse 70% 55% at 85% 85%, rgba(11, 106, 136, 0.11), transparent 60%),
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+}
+
+/* Subtle physical hairline elevation */
+.nn-elevated {
+  box-shadow: 0 1px 2px rgba(10, 27, 21, 0.04), 0 10px 26px -18px rgba(10, 27, 21, 0.18);
+}
+
+.nn-elevated:hover {
+  box-shadow: 0 2px 6px rgba(10, 27, 21, 0.06), 0 18px 36px -20px rgba(10, 27, 21, 0.24);
+}
+
+/* Editorial monospaced section eyebrow with delicate extending rule */
+.nn-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #4E5850;
+}
+
+.nn-eyebrow::before {
+  content: "";
+  display: inline-block;
+  width: 22px;
+  height: 1px;
+  background-color: #13342A;
+  opacity: 0.55;
+}
+
+html.dark .nn-eyebrow {
+  color: #93AE9E;
+}
+
+html.dark .nn-eyebrow::before {
+  background-color: #7ED4A3;
+  opacity: 0.65;
+}
+
+/* Soft ambient glass panel for dark hero & observatory controls */
+.nn-glass-dark {
+  background: rgba(11, 27, 21, 0.58);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 /* Custom Leaflet overrides blending into natural stone canvas */

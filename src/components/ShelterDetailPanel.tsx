@@ -32,6 +32,7 @@ interface ShelterDetailPanelProps {
     verificationStatus: EnhancedShelter['verificationStatus'],
     note?: string
   ) => void;
+  onUpdateShelterOccupancy?: (shelterId: string, occupied: number) => void;
 }
 
 export const ShelterDetailPanel: React.FC<ShelterDetailPanelProps> = ({
@@ -41,10 +42,20 @@ export const ShelterDetailPanel: React.FC<ShelterDetailPanelProps> = ({
   onViewOnMap,
   onAssessRoute,
   onUpdateShelterVerification,
+  onUpdateShelterOccupancy,
 }) => {
   const { role } = usePlatform();
   const [showOfficialInfo, setShowOfficialInfo] = useState(false);
+  const [draftOccupied, setDraftOccupied] = useState<string>('');
   const canModerate = role === 'Responder' || role === 'Authority' || role === 'Admin';
+
+  React.useEffect(() => {
+    if (shelter && shelter.occupied !== null) {
+      setDraftOccupied(String(shelter.occupied));
+    } else {
+      setDraftOccupied('');
+    }
+  }, [shelter]);
 
   if (!shelter) return null;
 
@@ -66,11 +77,11 @@ export const ShelterDetailPanel: React.FC<ShelterDetailPanelProps> = ({
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-lg h-full bg-[#FAFAF7] dark:bg-[#101915] border-l border-[#E7E8E1] dark:border-[#24362D] shadow-xl overflow-y-auto flex flex-col"
+        className="relative w-full max-w-lg h-full bg-[#F6F6F2] dark:bg-[#0E1512] border-l border-[#E2E2DC] dark:border-[#24362D] shadow-xl overflow-y-auto flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top bar */}
-        <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 bg-[#FAFAF7]/95 dark:bg-[#101915]/95 backdrop-blur-sm border-b border-[#E7E8E1] dark:border-[#24362D]">
+        <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 bg-[#F6F6F2]/95 dark:bg-[#0E1512]/95 backdrop-blur-sm border-b border-[#E2E2DC] dark:border-[#24362D]">
           <div className="text-xs text-[#525B54] dark:text-[#A8B9A0] flex items-center gap-2 min-w-0">
             <span className="truncate">{shelter.kind}</span>
             <span aria-hidden="true">·</span>
@@ -237,14 +248,14 @@ export const ShelterDetailPanel: React.FC<ShelterDetailPanelProps> = ({
                 <span>Capacity utilization</span>
                 <span className="font-mono tabular-nums font-medium">{occupancyPct}%</span>
               </div>
-              <div className="w-full h-2 rounded-full bg-[#E7E8E1] dark:bg-[#24362D] overflow-hidden">
+              <div className="w-full h-2 rounded-sm bg-[#E2E2DC] dark:bg-[#24362D] overflow-hidden">
                 <div
-                  className={`h-full rounded-full transition-all ${
+                  className={`h-full rounded-sm transition-all ${
                     occupancyPct >= 85
-                      ? 'bg-[#D94343]'
+                      ? 'bg-[#A62828]'
                       : occupancyPct >= 60
-                      ? 'bg-[#E99A38]'
-                      : 'bg-[#183D32] dark:bg-[#A8B9A0]'
+                      ? 'bg-[#7D5312]'
+                      : 'bg-[#13342A] dark:bg-[#A8B9A0]'
                   }`}
                   style={{ width: `${occupancyPct}%` }}
                 />
@@ -320,34 +331,69 @@ export const ShelterDetailPanel: React.FC<ShelterDetailPanelProps> = ({
             </p>
           </div>
 
-          {/* Authorized NDRF / Authority / Admin quick verification update */}
-          {canModerate && onUpdateShelterVerification && (
-            <div className="pt-4 border-t border-[#E7E8E1] dark:border-[#24362D] space-y-2.5">
-              <div className="text-xs font-semibold text-[#183D32] dark:text-[#A8B9A0]">
+          {/* Authorized NDRF / Authority / Admin quick verification & occupancy update */}
+          {canModerate && (onUpdateShelterVerification || onUpdateShelterOccupancy) && (
+            <div className="pt-4 border-t border-[#E2E2DC] dark:border-[#24362D] space-y-3">
+              <div className="text-xs font-semibold text-[#13342A] dark:text-[#A8B9A0]">
                 Authorized Listing Update ({role} Session)
               </div>
-              <div className="flex flex-wrap gap-2">
-                {(['Verified', 'Unverified', 'Prototype Listing'] as const).map((st) => (
+              {onUpdateShelterVerification && (
+                <div className="flex flex-wrap gap-2">
+                  {(['Verified', 'Unverified', 'Prototype Listing'] as const).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() =>
+                        onUpdateShelterVerification(
+                          shelter.id,
+                          st,
+                          `Updated by ${role} operator in Safe Routing console`
+                        )
+                      }
+                      className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer ${
+                        shelter.verificationStatus === st
+                          ? 'bg-[#13342A] text-[#F6F6F2] border-[#13342A]'
+                          : 'bg-white dark:bg-[#16221C] text-[#242824] dark:text-[#EEF2EE] border-[#E2E2DC] dark:border-[#2E4539] hover:bg-[#EFEFE9] dark:hover:bg-[#1F3128]'
+                      }`}
+                    >
+                      Mark {st}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {onUpdateShelterOccupancy && shelter.capacity !== null && shelter.occupied !== null && (
+                <div className="flex items-center gap-2 pt-1">
+                  <label className="text-xs text-[#525B54] dark:text-[#A8B9A0] shrink-0">
+                    Occupied:
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={shelter.capacity}
+                    value={draftOccupied}
+                    onChange={(e) => setDraftOccupied(e.target.value)}
+                    className="w-24 px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-md border border-[#E2E2DC] dark:border-[#2E4539] bg-white dark:bg-[#16221C] text-[#13342A] dark:text-[#EEF2EE]"
+                  />
+                  <span className="text-xs font-mono text-[#525B54] dark:text-[#96A69A]">
+                    / {shelter.capacity}
+                  </span>
                   <button
-                    key={st}
                     type="button"
-                    onClick={() =>
-                      onUpdateShelterVerification(
-                        shelter.id,
-                        st,
-                        `Updated by ${role} operator in Safe Routing console`
-                      )
-                    }
-                    className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer ${
-                      shelter.verificationStatus === st
-                        ? 'bg-[#183D32] text-[#FAFAF7] border-[#183D32]'
-                        : 'bg-white dark:bg-[#16221C] text-[#242824] dark:text-[#EEF2EE] border-[#E7E8E1] dark:border-[#2E4539] hover:bg-[#F0EDE5] dark:hover:bg-[#1F3128]'
-                    }`}
+                    onClick={() => {
+                      const val = Number(draftOccupied);
+                      if (Number.isFinite(val)) {
+                        onUpdateShelterOccupancy(
+                          shelter.id,
+                          Math.max(0, Math.min(shelter.capacity!, Math.round(val)))
+                        );
+                      }
+                    }}
+                    className="px-3 py-1.5 text-xs font-medium rounded-md bg-[#13342A] text-[#F6F6F2] hover:bg-[#1F4A3D] transition-colors cursor-pointer"
                   >
-                    Mark {st}
+                    Save
                   </button>
-                ))}
-              </div>
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -40,6 +40,7 @@ import {
 } from '../data/authService';
 import {
   apiRequest,
+  setApiToken,
   subscribeLiveStream,
   type DbStatsInfo,
 } from '../data/apiClient';
@@ -630,6 +631,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
       return null;
     });
+    setApiToken(null);
     clearActiveAuthSession();
   }, [clearPendingNavigation]);
 
@@ -1159,7 +1161,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (backendStatusRef.current === 'online') {
         void apiRequest('/api/v1/community', {
           method: 'POST',
-          body: JSON.stringify({ ...report }),
+          body: JSON.stringify({ ...report, id, timestamp: ts }),
         });
       }
       return created;
@@ -1350,14 +1352,11 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const toggleUserStatus = useCallback((userId: string) => {
-    let nextStatus: PlatformUser['status'] = 'Active';
+    const existing = state.users.find((u) => u.id === userId);
+    const nextStatus: PlatformUser['status'] = existing?.status === 'Active' ? 'Suspended' : 'Active';
     setState((prev) => ({
       ...prev,
-      users: prev.users.map((u) => {
-        if (u.id !== userId) return u;
-        nextStatus = u.status === 'Active' ? 'Suspended' : 'Active';
-        return { ...u, status: nextStatus };
-      }),
+      users: prev.users.map((u) => (u.id === userId ? { ...u, status: nextStatus } : u)),
     }));
     if (backendStatusRef.current === 'online') {
       void apiRequest(`/api/v1/users/${encodeURIComponent(userId)}/status`, {
@@ -1365,7 +1364,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         body: JSON.stringify({ status: nextStatus }),
       });
     }
-  }, []);
+  }, [state.users]);
 
   const updateBasinRisk = useCallback((basinId: string, riskLevel: RiverBasin['riskLevel']) => {
     setState((prev) => ({

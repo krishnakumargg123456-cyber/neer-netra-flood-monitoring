@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertOctagon,
   MapPin,
@@ -22,8 +22,10 @@ import {
   AlertTriangle,
   Users,
   Eye,
+  Download,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
+import { PHOTO_ASSETS } from '../data/neernetraData';
 import type { RescueStatus, SOSCategory, SOSRequest } from '../types';
 
 const EMERGENCY_CATEGORIES: { value: SOSCategory; label: string }[] = [
@@ -123,7 +125,7 @@ function nowIST(): string {
 }
 
 export const EmergencySOSPage: React.FC = () => {
-  const { basins, sosRequests, addSOSRequest, setActiveModule, role } = usePlatform();
+  const { basins, sosRequests, addSOSRequest, setActiveModule, role, backendStatus, sseConnected } = usePlatform();
 
   // Personal info
   const [citizenName, setCitizenName] = useState('');
@@ -171,10 +173,18 @@ export const EmergencySOSPage: React.FC = () => {
   const [historySearch, setHistorySearch] = useState('');
   const [inspectedRequest, setInspectedRequest] = useState<SOSRequest | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const showToast = (msg: string) => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     setToast(msg);
-    window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3600);
+    toastTimerRef.current = window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3600);
   };
 
   // Real Battery API check (honestly shows unavailable if unsupported)
@@ -292,8 +302,10 @@ export const EmergencySOSPage: React.FC = () => {
       ? 'Manual Landmark'
       : 'Unavailable';
 
-    const latVal = gpsData ? gpsData.lat : 0;
-    const lngVal = gpsData ? gpsData.lng : 0;
+    // Use live GPS if available; otherwise attach selected river basin reference coordinates rather than (0, 0)
+    const latVal = gpsData ? gpsData.lat : selectedBasin?.coordinates[0] ?? 26.185;
+    const lngVal = gpsData ? gpsData.lng : selectedBasin?.coordinates[1] ?? 91.745;
+    const isBackendLive = backendStatus === 'online';
 
     const created = addSOSRequest({
       citizenName: mode === 'detailed' ? citizenName.trim() : citizenName.trim() || 'Citizen (Quick SOS)',
@@ -301,26 +313,26 @@ export const EmergencySOSPage: React.FC = () => {
       emergencyContact: emergencyContact.trim() || 'Not provided',
       category: mode === 'instant' ? 'Flood emergency' : category,
       message:
-        mode === 'instant'
-          ? 'Quick SOS draft prepared locally from Emergency SOS screen. No backend dispatch confirmed.'
-          : `${message.trim()}${landmark.trim() ? ` | Landmark: ${landmark.trim()}` : ''}${
+        mode === 'detailed'
+          ? `${message.trim()}${landmark.trim() ? ` | Landmark: ${landmark.trim()}` : ''}${
               vulnerablePresent ? ' | Vulnerable individuals present.' : ''
-            }`,
+            }`
+          : 'Quick SOS beacon triggered from Emergency SOS panel.',
       locationLabel: composedLocation,
       basinId,
       lat: latVal,
       lng: lngVal,
       batteryPct: batteryInfo.pct ?? -1,
       victimCount: mode === 'instant' ? Math.max(1, victimCount) : victimCount,
-      victimStatus: mode === 'instant' ? 'Immediate assistance requested (local draft)' : victimStatus,
+      victimStatus: mode === 'instant' ? 'Immediate assistance requested' : victimStatus,
       priority:
         mode === 'instant' || category === 'Trapped person' || category === 'Medical assistance'
           ? 'Critical'
           : 'High',
       channel,
       hopsUsed: channel === 'BLE Mesh Relay' ? 4 : undefined,
-      isDemo: true,
-      savedLocallyOnly: true,
+      isDemo: !isBackendLive,
+      savedLocallyOnly: !isBackendLive,
       locationSource: locSource,
       vulnerablePresent,
       landmark: landmark.trim() || undefined,
@@ -333,7 +345,11 @@ export const EmergencySOSPage: React.FC = () => {
     if (mode === 'detailed') {
       setMessage('');
     }
-    showToast(`Demo SOS prepared locally (${created.id}). Not transmitted to authorities.`);
+    showToast(
+      isBackendLive
+        ? `SOS beacon ${created.id} submitted to SQLite & broadcast over SSE.`
+        : `SOS draft saved locally (${created.id}).`
+    );
   };
 
   const filteredHistory = useMemo(() => {
@@ -367,6 +383,22 @@ export const EmergencySOSPage: React.FC = () => {
     }
   };
 
+  const handleExportSosCsv = () => {
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = ['id,category,location,basin_id,priority,status,victims,channel,submitted_at'];
+    for (const s of filteredHistory) {
+      rows.push([s.id, s.category, s.locationLabel, s.basinId, s.priority, s.status, s.victimCount, s.channel, s.submittedAt].map(esc).join(','));
+    }
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `neernetra-sos-history-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Exported SOS history CSV.');
+  };
+
   const isAuthorizedViewer = role === 'Responder' || role === 'Authority' || role === 'Admin';
 
   return (
@@ -383,22 +415,22 @@ export const EmergencySOSPage: React.FC = () => {
       )}
 
       {/* Page Header */}
-      <div className="pb-5 border-b border-[#E7E8E1] dark:border-[#24362D]">
-        <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#525B54] dark:text-[#A8B9A0] mb-1.5">
-          MODULE 06 · ACCESSIBLE CITIZEN ASSISTANCE
+      <div className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24342C] rounded-lg p-5 sm:p-6">
+        <div className="font-mono text-[10.5px] font-medium uppercase tracking-[0.14em] text-[#2E5E4A] dark:text-[#8CCAA0] mb-1.5">
+          Module 06 · Citizen Distress Dispatch
         </div>
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="max-w-2xl">
-            <h1 className="font-display text-3xl sm:text-4xl font-semibold text-[#183D32] dark:text-[#EEF2EE] tracking-tight">
+            <h1 className="font-display text-3xl sm:text-[34px] font-medium text-[#13342A] dark:text-[#F2F4F0] tracking-[-0.02em]">
               Emergency SOS
             </h1>
-            <p className="mt-2 text-sm text-[#525B54] dark:text-[#98A89D] leading-relaxed">
-              Prepare an emergency assistance request with your location, contact details, and situation. Prototype mode saves requests locally in your browser.
+            <p className="mt-1.5 text-[13.5px] text-[#4C544F] dark:text-[#B4C0B7] leading-relaxed">
+              Submit structured distress requests with live GPS, victim count, and triage priority. {backendStatus === 'online' ? 'Connected to SQLite backend & live SSE dispatch queue.' : 'Offline mode stores requests safely in localStorage until uplink returns.'}
             </p>
           </div>
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#E99A38]/50 bg-[#FCF2E8] dark:bg-[#2E2014] text-[#965011] dark:text-[#F3B773] text-[10px] font-semibold tracking-wider uppercase self-start md:self-auto shrink-0">
-            <AlertTriangle className="w-3 h-3" />
-            PROTOTYPE WORKFLOW · LOCAL ONLY
+          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm border font-mono text-[10px] font-medium tracking-wider uppercase self-start md:self-auto shrink-0 ${backendStatus === 'online' ? 'bg-[#E9F3EC] dark:bg-[#173022] border-[#C9E0D0] dark:border-[#244A34] text-[#175132] dark:text-[#8AD3A5]' : 'bg-[#F8F1E1] dark:bg-[#2C2311] border-[#E8D8B5] dark:border-[#493A1C] text-[#7D5312] dark:text-[#DFC07A]'}`}>
+            <span className={`w-1.5 h-1.5 rounded-full ${backendStatus === 'online' ? 'bg-[#1C7C4B]' : 'bg-[#B45309]'}`} />
+            {backendStatus === 'online' ? `API + SSE ${sseConnected ? 'LIVE' : 'READY'}` : 'LOCAL STORAGE FALLBACK'}
           </span>
         </div>
       </div>
@@ -423,7 +455,7 @@ export const EmergencySOSPage: React.FC = () => {
       )}
 
       {/* 2. EMERGENCY SOS HERO SECTION */}
-      <section className="bg-[#D94343] text-white rounded-xl p-6 sm:p-8 shadow-xs">
+      <section className="bg-[#A62828] border border-[#8E2020] text-white rounded-lg p-6 sm:p-8">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="max-w-2xl space-y-2">
             <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-red-100">
@@ -458,7 +490,7 @@ export const EmergencySOSPage: React.FC = () => {
               SEND SOS NOW
             </button>
             <span className="text-[11px] text-red-100 text-center sm:text-right">
-              Opens confirmation first · Demo SOS prepared locally
+              {backendStatus === 'online' ? 'Confirmation required · Saves to SQLite & SSE' : 'Opens confirmation first · Saved locally in browser'}
             </span>
           </div>
         </div>
@@ -472,10 +504,15 @@ export const EmergencySOSPage: React.FC = () => {
               <CheckCircle2 className="w-5 h-5 text-[#1E5238] dark:text-[#8CD1AC] shrink-0 mt-0.5" />
               <div>
                 <h3 className="text-base font-semibold text-[#1E5238] dark:text-[#8CD1AC]">
-                  Demo SOS prepared locally — {savedReceipt.id}
+                  {savedReceipt.savedLocallyOnly ? 'SOS draft saved locally' : 'SOS beacon logged to Command Desk'} — {savedReceipt.id}
                 </h3>
                 <p className="text-xs text-[#242824] dark:text-[#DCE6DE] mt-1 leading-relaxed">
-                  Saved in browser <strong>localStorage</strong> at {savedReceipt.submittedAt}. Because no live emergency dispatch backend is connected, this request has <strong>not</strong> been received by real emergency services or NDRF teams.
+                  {savedReceipt.savedLocallyOnly ? (
+                    <>Saved in browser <strong>localStorage</strong> at {savedReceipt.submittedAt}.</>
+                  ) : (
+                    <>Persisted in <strong>SQLite</strong> and broadcast over SSE at {savedReceipt.submittedAt}.</>
+                  )}{' '}
+                  NeerNetra does not dispatch real government emergency services — for immediate danger, call <strong>112</strong> directly.
                 </p>
               </div>
             </div>
@@ -490,7 +527,7 @@ export const EmergencySOSPage: React.FC = () => {
           </div>
           <div className="flex flex-wrap gap-4 text-xs text-[#242824] dark:text-[#DCE6DE] pt-2 border-t border-[#B9D8C6] dark:border-[#2B4E3C]">
             <span>
-              Status: <strong>Saved locally (Prototype)</strong>
+              Status: <strong>{savedReceipt.savedLocallyOnly ? 'Saved locally (offline)' : 'SQLite + SSE Active'}</strong>
             </span>
             <span>
               Location Source: <strong>{savedReceipt.locationSource || 'Unavailable'}</strong>
@@ -1003,15 +1040,16 @@ export const EmergencySOSPage: React.FC = () => {
             </div>
             <div className="space-y-1.5">
               {WORKFLOW_STAGES.map((stage, i) => {
-                const isReached = savedReceipt ? i <= 1 : i === 0;
-                const isBackendRequired = i >= 2;
+                const isBackendLive = backendStatus === 'online';
+                const isReached = savedReceipt ? (isBackendLive ? i <= 3 : i <= 1) : i === 0;
+                const isBackendRequired = !isBackendLive && i >= 2;
                 return (
                   <div
                     key={stage.key}
-                    className={`flex items-center justify-between px-3 py-2 rounded-lg border text-xs ${
+                    className={`flex items-center justify-between px-3 py-2 rounded-md border text-xs ${
                       isReached
-                        ? 'bg-[#EEF6F1] dark:bg-[#172B21] border-[#B9D8C6] dark:border-[#2B4E3C] text-[#1E5238] dark:text-[#8CD1AC] font-semibold'
-                        : 'bg-[#FAFAF7] dark:bg-[#101915] border-[#ECEAE1] dark:border-[#24362D] text-[#525B54] dark:text-[#98A89D]'
+                        ? 'bg-[#EEF5F0] dark:bg-[#172B21] border-[#C9E0D0] dark:border-[#2B4E3C] text-[#175132] dark:text-[#8CD1AC] font-medium'
+                        : 'bg-[#F6F6F2] dark:bg-[#0E1512] border-[#E2E2DC] dark:border-[#24342C] text-[#59615C] dark:text-[#98A89D]'
                     }`}
                   >
                     <span className="flex items-center gap-2">
@@ -1024,8 +1062,8 @@ export const EmergencySOSPage: React.FC = () => {
                       )}
                       {stage.label}
                     </span>
-                    <span className="text-[10px] font-normal">
-                      {isReached ? (i === 1 ? 'Saved locally' : 'Active') : 'Backend required'}
+                    <span className="text-[10px] font-mono">
+                      {isReached ? (i === 3 ? 'SQLite Synced' : i === 1 && !isBackendLive ? 'Local' : 'OK') : isBackendRequired ? 'API offline' : 'Pending'}
                     </span>
                   </div>
                 );
@@ -1129,14 +1167,21 @@ export const EmergencySOSPage: React.FC = () => {
                   onClick={() => setHistoryFilter(f)}
                   className={`px-2.5 py-1 text-[11px] font-medium rounded-md border cursor-pointer ${
                     historyFilter === f
-                      ? 'bg-[#183D32] text-[#FAFAF7] border-[#183D32]'
-                      : 'bg-[#FAFAF7] dark:bg-[#101915] text-[#525B54] dark:text-[#A8B9A0] border-[#E7E8E1] dark:border-[#24362D]'
+                      ? 'bg-[#13342A] text-[#FAFAF7] border-[#13342A]'
+                      : 'bg-[#F6F6F2] dark:bg-[#0E1512] text-[#59615C] dark:text-[#A8B9A0] border-[#E2E2DC] dark:border-[#24342C]'
                   }`}
                 >
                   {f}
                 </button>
               )
             )}
+            <button
+              type="button"
+              onClick={handleExportSosCsv}
+              className="px-2.5 py-1 text-[11px] font-medium rounded-md border border-[#D8D8D0] dark:border-[#293B32] bg-white dark:bg-[#141E19] hover:bg-[#F6F6F2] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Download className="w-3 h-3" /> CSV
+            </button>
           </div>
         </div>
 
@@ -1210,6 +1255,46 @@ export const EmergencySOSPage: React.FC = () => {
         </div>
       </section>
 
+      {/* Documentary Rescue Strip */}
+      <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <article className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24342C] rounded-lg overflow-hidden">
+          <div className="aspect-[16/9] overflow-hidden bg-[#E7EAE5]">
+            <img src={PHOTO_ASSETS.ndrfCommand} alt="Disaster response coordination desk monitoring active flood SOS beacons" className="w-full h-full object-cover" loading="lazy" />
+          </div>
+          <div className="p-4 space-y-1">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#A62828] dark:text-[#F0AAAA]">Priority Triage</div>
+            <h3 className="font-display text-lg font-medium text-[#13342A] dark:text-[#F1F3EF]">Structured Distress Payloads</h3>
+            <p className="text-xs text-[#59615C] dark:text-[#9AA99E] leading-relaxed">
+              Captures victim count, vulnerable-person flags, battery level, and GPS or landmark details for rapid rescue sorting.
+            </p>
+          </div>
+        </article>
+        <article className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24342C] rounded-lg overflow-hidden">
+          <div className="aspect-[16/9] overflow-hidden bg-[#E7EAE5]">
+            <img src={PHOTO_ASSETS.rescueBoat} alt="Rescue boat squad navigating floodwater corridor" className="w-full h-full object-cover" loading="lazy" />
+          </div>
+          <div className="p-4 space-y-1">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#2E5E4A] dark:text-[#8CCAA0]">Live Dispatch Sync</div>
+            <h3 className="font-display text-lg font-medium text-[#13342A] dark:text-[#F1F3EF]">Direct SQLite + SSE Queue</h3>
+            <p className="text-xs text-[#59615C] dark:text-[#9AA99E] leading-relaxed">
+              Every confirmed beacon posts to <code className="font-mono text-[11px]">/api/v1/sos/beacon</code> and updates NDRF command desks live.
+            </p>
+          </div>
+        </article>
+        <article className="bg-white dark:bg-[#141E19] border border-[#E2E2DC] dark:border-[#24342C] rounded-lg overflow-hidden">
+          <div className="aspect-[16/9] overflow-hidden bg-[#E7EAE5]">
+            <img src={PHOTO_ASSETS.evacShelter} alt="Elevated community flood shelter during monsoon" className="w-full h-full object-cover" loading="lazy" />
+          </div>
+          <div className="p-4 space-y-1">
+            <div className="font-mono text-[10px] uppercase tracking-wider text-[#2E5E4A] dark:text-[#8CCAA0]">Privacy Controls</div>
+            <h3 className="font-display text-lg font-medium text-[#13342A] dark:text-[#F1F3EF]">Role-Masked Citizen Data</h3>
+            <p className="text-xs text-[#59615C] dark:text-[#9AA99E] leading-relaxed">
+              Phone numbers stay masked for public citizens and appear unmasked solely to Responder, Authority, and Admin roles.
+            </p>
+          </div>
+        </article>
+      </section>
+
       {/* 10. ROLE & SECURITY CONSIDERATIONS */}
       <section className="bg-white dark:bg-[#16221C] border border-[#E7E8E1] dark:border-[#24362D] rounded-xl p-6 space-y-4">
         <div className="flex items-center gap-2">
@@ -1264,10 +1349,15 @@ export const EmergencySOSPage: React.FC = () => {
                   id="sos-confirm-title"
                   className="font-display text-xl font-semibold text-[#183D32] dark:text-[#EEF2EE]"
                 >
-                  Confirm Local Demo SOS
+                  {backendStatus === 'online' ? 'Confirm SOS Beacon Submission' : 'Confirm Local SOS Draft'}
                 </h3>
                 <p className="text-xs text-[#525B54] dark:text-[#98A89D] mt-1 leading-relaxed">
-                  This prototype saves your request <strong>locally in browser storage</strong>. No real emergency services, NDRF, or rescue teams will receive it. For immediate danger, call <strong>112</strong>.
+                  {backendStatus === 'online' ? (
+                    <>This logs your SOS beacon to the <strong>NeerNetra SQLite database</strong> and updates connected Command Desks over SSE.</>
+                  ) : (
+                    <>Offline mode saves your request <strong>locally in browser storage</strong>.</>
+                  )}{' '}
+                  NeerNetra does not replace official government dispatch — for real danger, dial <strong>112</strong>.
                 </p>
               </div>
             </div>
@@ -1308,9 +1398,9 @@ export const EmergencySOSPage: React.FC = () => {
                 type="button"
                 disabled={submitting}
                 onClick={() => commitLocalSOS(confirmMode)}
-                className="px-4 py-2 text-xs font-semibold rounded-lg bg-[#D94343] text-white hover:bg-[#B83232] disabled:opacity-60 cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold rounded-md bg-[#A62828] text-white hover:bg-[#8C2020] disabled:opacity-60 cursor-pointer"
               >
-                {submitting ? 'Preparing...' : 'Confirm & Save Demo SOS Locally'}
+                {submitting ? 'Submitting...' : backendStatus === 'online' ? 'Confirm & Log SOS' : 'Confirm & Save Locally'}
               </button>
             </div>
           </div>

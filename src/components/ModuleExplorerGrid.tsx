@@ -16,7 +16,6 @@ import {
   Settings,
   Info,
   ArrowRight,
-  Layers,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import type { ModuleId } from '../types';
@@ -50,9 +49,9 @@ const ALL_MODULES: ModuleCardSpec[] = [
     num: '02',
     group: 'Predict & Sense',
     title: 'AI Flood Prediction',
-    desc: 'Interactive 6–72h hydro-meteorological forecast simulator powered by Random Forest + LSTM logic.',
-    tag: 'RF + LSTM',
-    accent: '#026AA2',
+    desc: 'Interactive 6–72h hydro-meteorological forecast powered by 25-tree RF + L2 LogReg.',
+    tag: '25-Tree RF',
+    accent: '#0B6A88',
     icon: BrainCircuit,
   },
   {
@@ -82,7 +81,7 @@ const ALL_MODULES: ModuleCardSpec[] = [
     title: 'Smart Alert Centre',
     desc: 'Hyper-local red/amber advisories, multilingual toggles, evacuation countdown timer, and siren test.',
     tag: 'DND Override',
-    accent: '#B91C1C',
+    accent: '#A62828',
     icon: Bell,
   },
   {
@@ -102,7 +101,7 @@ const ALL_MODULES: ModuleCardSpec[] = [
     title: 'Emergency SOS',
     desc: 'One-tap citizen distress request attaching triage category, victim count, battery, and live GPS.',
     tag: '5-sec GPS',
-    accent: '#DC2626',
+    accent: '#A62828',
     icon: AlertOctagon,
   },
   {
@@ -223,18 +222,15 @@ export const ModuleExplorerGrid: React.FC = () => {
   );
 
   return (
-    <section className="space-y-5">
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div className="space-y-1">
-          <div className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#244B3B] dark:text-[#A8B9A0] inline-flex items-center gap-1.5">
-            <Layers className="w-3.5 h-3.5" />
-            Platform Modules · 15 Interactive Workspaces
-          </div>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#183D32] dark:text-[#EEF2EE]">
-            Explore Every NeerNetra Feature
+    <section className="space-y-6">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-[#DFDDD4] dark:border-[#23332B] pb-4">
+        <div className="space-y-1.5">
+          <div className="nn-eyebrow">Platform Index · 15 Workspaces</div>
+          <h2 className="font-display text-3xl sm:text-[38px] font-medium tracking-[-0.02em] text-[#171D19] dark:text-white leading-[1.08]">
+            Explore every NeerNetra capability
           </h2>
-          <p className="text-xs sm:text-sm text-[#525B54] dark:text-[#C5D1C7]">
-            Built end-to-end from satellite ingestion and AI forecasting to offline citizen survival and NDRF rescue coordination.
+          <p className="text-xs sm:text-sm text-[#4E5850] dark:text-[#A4B5AA]">
+            End-to-end workspaces from satellite ingestion and ensemble forecasting to offline survival and rescue dispatch.
           </p>
         </div>
 
@@ -246,8 +242,8 @@ export const ModuleExplorerGrid: React.FC = () => {
               onClick={() => setGroup(g)}
               className={`px-3 py-1.5 rounded-md text-[11px] font-medium border transition-colors cursor-pointer whitespace-nowrap ${
                 group === g
-                  ? 'bg-[#183D32] border-[#183D32] text-white'
-                  : 'bg-white dark:bg-[#141F19] border-[#DCE0D8] dark:border-[#24362D] text-[#525B54] dark:text-[#A8B9A0] hover:border-[#183D32]/40'
+                  ? 'bg-[#13342A] border-[#13342A] text-white'
+                  : 'bg-white dark:bg-[#141F19] border-[#DFDDD4] dark:border-[#24362D] text-[#4E5850] dark:text-[#A8B9A0] hover:border-[#13342A]/40'
               }`}
             >
               {g}
@@ -256,7 +252,8 @@ export const ModuleExplorerGrid: React.FC = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-stretch">
+      {/* Crisp Hairline Architectural Directory Grid (Zero Box-Soup) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 border border-[#DFDDD4] dark:border-[#23332B] rounded-lg overflow-hidden gap-px bg-[#DFDDD4] dark:bg-[#23332B]">
         {filtered.map((mod) => {
           const Icon = mod.icon;
           const liveBadge = liveBadgeFor(mod.id);
@@ -265,41 +262,46 @@ export const ModuleExplorerGrid: React.FC = () => {
               key={mod.id}
               type="button"
               onClick={() => setActiveModule(mod.id)}
-              className="nn-card-lift group text-left bg-white dark:bg-[#131F19] border border-[#E2E5DD] dark:border-[#24362D] hover:border-[#183D32]/50 dark:hover:border-[#A8D1B5]/45 rounded-xl p-4 flex flex-col justify-between gap-3 cursor-pointer"
+              className="group text-left bg-white dark:bg-[#141E19] hover:bg-[#F5F3EE] dark:hover:bg-[#192620] p-5 flex flex-col justify-between gap-4 transition-colors cursor-pointer"
             >
-              <div className="space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <span className="w-9 h-9 rounded-lg bg-[#F0EDE5] dark:bg-[#1D2E25] border border-[#E2DFD5] dark:border-[#2B4236] flex items-center justify-center text-[#183D32] dark:text-[#A8D1B5] shrink-0 transition-colors group-hover:bg-[#183D32] group-hover:text-white group-hover:border-[#183D32]">
-                    <Icon className="w-4 h-4" />
-                  </span>
-                  <div className="flex items-center gap-1.5 flex-wrap justify-end">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="font-mono text-[11px] font-medium text-[#6B756D] dark:text-[#7F9485] tabular-nums">
+                      {mod.num}
+                    </span>
+                    <span className="w-7 h-7 rounded-md bg-[#ECE9E0] dark:bg-[#1D2E25] flex items-center justify-center text-[#13342A] dark:text-[#95E2B4] shrink-0 transition-colors group-hover:bg-[#13342A] group-hover:text-white">
+                      <Icon className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
                     {liveBadge && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#E8F5EC] dark:bg-[#163323] text-[#166534] dark:text-[#86EFAC] text-[9.5px] font-mono font-semibold tabular-nums">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A]" aria-hidden="true" />
+                      <span className="inline-flex items-center gap-1 text-[10px] font-mono font-medium text-[#175132] dark:text-[#7ED4A3] tabular-nums">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#175132] dark:bg-[#5EC98E]" aria-hidden="true" />
                         {liveBadge}
                       </span>
                     )}
-                    <span className="px-2 py-0.5 rounded bg-[#F5F5F1] dark:bg-[#0F1914] border border-[#E7E8E1] dark:border-[#24362D] text-[#525B54] dark:text-[#8EA292] text-[9.5px] font-mono">
+                    <span className="text-[10px] font-mono text-[#6B756D] dark:text-[#84988B]">
                       {mod.tag}
                     </span>
                   </div>
                 </div>
 
                 <div>
-                  <h3 className="text-[14px] font-semibold text-[#183D32] dark:text-[#EEF2EE] leading-snug">
+                  <h3 className="font-display text-[20px] font-medium text-[#171D19] dark:text-white leading-snug group-hover:text-[#13342A] dark:group-hover:text-[#95E2B4] transition-colors">
                     {mod.title}
                   </h3>
-                  <p className="mt-1 text-xs text-[#525B54] dark:text-[#9CB0A1] leading-relaxed">
+                  <p className="mt-1 text-xs text-[#4E5850] dark:text-[#9CB0A1] leading-relaxed">
                     {mod.desc}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-[#ECEEE8] dark:border-[#24362D] text-[11px]">
-                <span className="text-[#667068] dark:text-[#7F9485] font-mono">
-                  {mod.num} · {mod.group}
+              <div className="flex items-center justify-between text-[11px] pt-1">
+                <span className="text-[#6B756D] dark:text-[#7F9485] font-mono uppercase tracking-wider text-[10px]">
+                  {mod.group}
                 </span>
-                <span className="text-[#183D32] dark:text-[#A8D1B5] font-medium inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+                <span className="text-[#13342A] dark:text-[#95E2B4] font-medium inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
                   Open <ArrowRight className="w-3 h-3" />
                 </span>
               </div>

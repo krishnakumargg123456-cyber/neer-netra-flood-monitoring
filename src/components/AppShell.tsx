@@ -195,7 +195,7 @@ export const WorkspaceShell: React.FC<{ children: React.ReactNode }> = ({ childr
   const currentTitle = NAV_LABELS[language][activeModule] || 'Workspace';
 
   return (
-    <div className="min-h-screen flex bg-[#F6F6F2] dark:bg-[#0E1512] text-[#1C201D] dark:text-[#ECF1ED]">
+    <div className="min-h-screen flex bg-[#F5F3EE] dark:bg-[#0D1612] text-[#171D19] dark:text-[#ECF1ED]">
       {/* Fixed Left Sidebar (Matches HomePage w-[188px] identically) */}
       <aside className="hidden lg:block fixed top-0 left-0 bottom-0 w-[188px] z-40">
         <UnifiedSidebar />
@@ -221,7 +221,7 @@ export const WorkspaceShell: React.FC<{ children: React.ReactNode }> = ({ childr
 
       {/* Main Content Area */}
       <div className="flex-1 lg:ml-[188px] flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 h-15 bg-[#F6F6F2]/95 dark:bg-[#0E1512]/95 backdrop-blur-sm border-b border-[#E2E2DC] dark:border-[#23332B] px-4 sm:px-8 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 h-14 bg-[#F5F3EE]/92 dark:bg-[#0D1612]/92 backdrop-blur-md border-b border-[#DFDDD4] dark:border-[#23332B] px-4 sm:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
