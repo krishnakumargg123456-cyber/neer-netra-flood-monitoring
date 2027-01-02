@@ -5,6 +5,16 @@
 
 const TOKEN_STORAGE_KEY = 'neernetra_api_token_v1';
 
+export const API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || '')
+  .trim()
+  .replace(/\/+$/, '');
+
+export function resolveApiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  return API_BASE_URL ? `${API_BASE_URL}${normalized}` : normalized;
+}
+
 export function getApiToken(): string | null {
   try {
     return localStorage.getItem(TOKEN_STORAGE_KEY) || sessionStorage.getItem(TOKEN_STORAGE_KEY);
@@ -44,7 +54,7 @@ export async function apiRequest<T = unknown>(
   const token = getApiToken();
 
   try {
-    const res = await fetch(path, {
+    const res = await fetch(resolveApiUrl(path), {
       ...rest,
       signal: ctrl.signal,
       headers: {
@@ -186,7 +196,7 @@ export function subscribeLiveStream(
     onStatusChange?.(false);
     return () => {};
   }
-  const es = new EventSource('/api/v1/stream/live');
+  const es = new EventSource(resolveApiUrl('/api/v1/stream/live'));
   const eventNames = [
     'connected',
     'sos_created',

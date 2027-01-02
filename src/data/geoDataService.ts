@@ -4,6 +4,8 @@
  * historical/reference metadata, and unavailable feeds (e.g., live CWC gauges).
  */
 
+import { resolveApiUrl } from './apiClient';
+
 export type DataProvenance = 'LIVE' | 'CACHED' | 'HISTORICAL' | 'DEMO' | 'UNAVAILABLE';
 
 export type GISLayerMode =
@@ -870,7 +872,7 @@ export async function searchIndiaLocations(
 
   if (preferBackend) {
     try {
-      const beRes = await fetch(`/api/v1/geocode/search?q=${encodeURIComponent(trimmed)}`, { signal });
+      const beRes = await fetch(resolveApiUrl(`/api/v1/geocode/search?q=${encodeURIComponent(trimmed)}`), { signal });
       if (beRes.ok) {
         const beJson = await beRes.json();
         const rows = Array.isArray(beJson.results) ? beJson.results : [];
@@ -907,7 +909,7 @@ export async function reverseGeocodeIndia(
 
   if (preferBackend) {
     try {
-      const beRes = await fetch(`/api/v1/geocode/reverse?lat=${lat.toFixed(5)}&lng=${lng.toFixed(5)}`);
+      const beRes = await fetch(resolveApiUrl(`/api/v1/geocode/reverse?lat=${lat.toFixed(5)}&lng=${lng.toFixed(5)}`));
       if (beRes.ok) {
         const beJson = await beRes.json();
         if (beJson?.result) {
@@ -1022,7 +1024,7 @@ export interface RadarFrameInfo {
 export async function fetchRainViewerRadarFrames(preferBackend = false): Promise<RadarFrameInfo[]> {
   if (preferBackend) {
     try {
-      const beRes = await fetch('/api/v1/live/radar');
+      const beRes = await fetch(resolveApiUrl('/api/v1/live/radar'));
       if (beRes.ok) {
         const beData = await beRes.json();
         if (Array.isArray(beData?.frames) && beData.frames.length > 0) {
@@ -1108,7 +1110,7 @@ export async function fetchMapTelemetryBundle(
   if (preferBackend) {
     try {
       const beRes = await fetch(
-        `/api/v1/live/basin-bundle?lat=${lat.toFixed(4)}&lng=${lng.toFixed(4)}${force ? '&force=1' : ''}`
+        resolveApiUrl(`/api/v1/live/basin-bundle?lat=${lat.toFixed(4)}&lng=${lng.toFixed(4)}${force ? '&force=1' : ''}`)
       );
       if (beRes.ok) {
         const json = await beRes.json();
@@ -1290,7 +1292,7 @@ export async function fetchMapSafeRoute(
   if (preferBackend) {
     try {
       const res = await fetch(
-        `/api/v1/routing/safe-path?fromLat=${fromLat.toFixed(5)}&fromLng=${fromLng.toFixed(5)}&toLat=${targetShelter.lat.toFixed(5)}&toLng=${targetShelter.lng.toFixed(5)}`
+        resolveApiUrl(`/api/v1/routing/safe-path?fromLat=${fromLat.toFixed(5)}&fromLng=${fromLng.toFixed(5)}&toLat=${targetShelter.lat.toFixed(5)}&toLng=${targetShelter.lng.toFixed(5)}`)
       );
       if (res.ok) {
         const j = await res.json();

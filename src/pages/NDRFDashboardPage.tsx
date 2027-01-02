@@ -43,7 +43,7 @@ import { usePlatform } from '../context/PlatformContext';
 import { RescueOperationsMap, type MedicalSiteRef, type EvacuationPointRef } from '../components/RescueOperationsMap';
 import { INITIAL_SHELTERS, PHOTO_ASSETS } from '../data/neernetraData';
 import { runTrainedModelInBrowser } from '../data/trainedModelClient';
-import { apiRequest } from '../data/apiClient';
+import { apiRequest, resolveApiUrl } from '../data/apiClient';
 import { RoleGate, RESCUE_STATUS_COLOR, SafeImage } from '../components/ui/Shared';
 import type { DispatchStage, ModuleId, RescueTeam, SafeShelter, SOSRequest, UserRole } from '../types';
 
@@ -1076,7 +1076,7 @@ export const NDRFDashboardPage: React.FC = () => {
               </button>
               {backendStatus === 'online' && (
                 <a
-                  href="/api/v1/audit/export?format=csv"
+                  href={resolveApiUrl('/api/v1/audit/export?format=csv')}
                   download="neernetra-audit-log.csv"
                   className="px-3 py-1.5 text-xs font-medium border border-[#E2E2DC] dark:border-[#2E4539] rounded-md hover:bg-[#EFEFE9] dark:hover:bg-[#1F3128] flex items-center gap-1.5"
                 >

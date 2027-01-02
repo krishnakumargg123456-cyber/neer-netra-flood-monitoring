@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: neernetra-api
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: PORT
+        value: "10000"
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ALLOW_PRIVILEGED_SIGNUP
+        value: "false"
+      - key: ALLOWED_ORIGINS
+        value: "https://neer-netra-flood-monitoring.vercel.app"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: "gemini-2.5-flash"

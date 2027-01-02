@@ -32,6 +32,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
+import { resolveApiUrl } from '../data/apiClient';
 import {
   IndiaGISMap,
   type DistrictIndexEntry,
@@ -296,7 +297,7 @@ export const LiveFloodMapPage: React.FC = () => {
       return;
     }
     let cancelled = false;
-    fetch('/api/v1/map/overview')
+    fetch(resolveApiUrl('/api/v1/map/overview'))
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (cancelled || !data) return;
@@ -319,7 +320,7 @@ export const LiveFloodMapPage: React.FC = () => {
     const loadEonet = async () => {
       if (preferBackend) {
         try {
-          const be = await fetch('/api/v1/live/eonet');
+          const be = await fetch(resolveApiUrl('/api/v1/live/eonet'));
           if (be.ok) {
             const j = await be.json();
             if (!cancelled && Array.isArray(j.displayEvents)) {

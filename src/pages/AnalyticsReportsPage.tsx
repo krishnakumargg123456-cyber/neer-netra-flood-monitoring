@@ -31,7 +31,7 @@ import {
 import { HISTORICAL_ANALYTICS, PHOTO_ASSETS } from '../data/neernetraData';
 import { IMPACT_COMPARISON_DATA } from '../data/pdfContent';
 import { usePlatform } from '../context/PlatformContext';
-import { apiRequest, type MLModelInfo } from '../data/apiClient';
+import { apiRequest, resolveApiUrl, type MLModelInfo } from '../data/apiClient';
 import { SafeImage } from '../components/ui/Shared';
 import {
   ANALYTICS_MODULE_LINKS,
@@ -619,7 +619,7 @@ export const AnalyticsReportsPage: React.FC = () => {
                   ))}
                   {backendStatus === 'online' && (
                     <a
-                      href="/api/v1/audit/export?format=csv"
+                      href={resolveApiUrl('/api/v1/audit/export?format=csv')}
                       download="neernetra-audit-log.csv"
                       onClick={() => setExportOpen(false)}
                       className="w-full px-3 py-2 mt-1 border-t border-[#E2E2DC] dark:border-[#24362D] rounded-md text-left text-[#13342A] dark:text-[#86EFAC] hover:bg-[#EFEFE9] dark:hover:bg-[#1F3128] flex items-center gap-2 font-medium"

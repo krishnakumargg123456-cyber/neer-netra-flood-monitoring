@@ -62,9 +62,22 @@ const db = getDb();
 const app = express();
 app.use(express.json({ limit: '2mb' }));
 
-// Clean CORS & hardening headers
+// Clean CORS & hardening headers (set ALLOWED_ORIGINS comma-separated in strict prod)
+const allowedOrigins = String(process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
 app.use((req, res, next) => {
-  res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
+  const origin = req.headers.origin;
+  if (allowedOrigins.length > 0 && origin) {
+    if (allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+    }
+  } else {
+    res.setHeader('Access-Control-Allow-Origin', origin || '*');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,PUT,DELETE,OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -1315,12 +1328,21 @@ app.use('/api', (req, res) => {
   res.status(404).json({ error: `API route not found: ${req.method} ${req.originalUrl}` });
 });
 
-// Serve built frontend in production
+// Serve built frontend in production, or JSON status when deployed as API-only service
 if (fs.existsSync(DIST_DIR)) {
   app.use(express.static(DIST_DIR));
   app.use((req, res, next) => {
     if (req.path.startsWith('/api/')) return next();
     res.sendFile(path.join(DIST_DIR, 'index.html'));
+  });
+} else {
+  app.get('/', (_req, res) => {
+    res.json({
+      ok: true,
+      service: 'NeerNetra API — Team CipherNova',
+      health: '/api/v1/health',
+      model: '/api/v1/ml/model-info',
+    });
   });
 }
 
@@ -1330,7 +1352,7 @@ app.use((err, req, res, _next) => {
   res.status(500).json({ error: err.message || 'Internal server error' });
 });
 
-const server = app.listen(PORT, () => {
+const server = app.listen(PORT, '0.0.0.0', () => {
   const stats = getDbStats();
   const model = getModelPublicInfo();
   console.log(`\n[NeerNetra] Team CipherNova Backend running on http://localhost:${PORT}`);

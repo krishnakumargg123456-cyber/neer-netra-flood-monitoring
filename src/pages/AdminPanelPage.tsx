@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import { RoleGate, RiskLabel } from '../components/ui/Shared';
-import { apiRequest, type DbStatsInfo } from '../data/apiClient';
+import { apiRequest, resolveApiUrl, type DbStatsInfo } from '../data/apiClient';
 import type { UserRole, RiskLevel } from '../types';
 
 interface HealthPayload {
@@ -279,7 +279,7 @@ export const AdminPanelPage: React.FC = () => {
             </button>
             {backendStatus === 'online' && (
               <a
-                href="/api/v1/audit/export?format=csv"
+                href={resolveApiUrl('/api/v1/audit/export?format=csv')}
                 download="neernetra-audit-log.csv"
                 className="px-3.5 py-2 text-xs font-medium border border-[#E2E2DC] dark:border-[#2A3F34] bg-white dark:bg-[#141E19] text-[#13342A] dark:text-[#EEF2EE] rounded-md hover:bg-[#EFEFE9] flex items-center gap-1.5 whitespace-nowrap"
               >
